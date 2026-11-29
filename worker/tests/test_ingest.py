@@ -18,6 +18,7 @@ from worker.errors import (
     INVALID_URL,
     NO_SOURCE,
     NOT_FOUND,
+    TOO_MANY_CHUNKS,
     UNEXPECTED,
     UNREADABLE,
     UNSAFE,
@@ -152,7 +153,7 @@ def test_github_project_is_fetched_and_extracted(
 
     ingest(job_for(project_id))
 
-    assert project(conn, project_id) == ("fetching", None, SHA)
+    assert project(conn, project_id) == ("parsing", None, SHA)
     assert counts(conn, project_id) == (2, 1, 0, 0)
     assert list(temp_root.iterdir()) == []
 
@@ -177,7 +178,7 @@ def test_zip_project_is_fetched_from_storage(
     ingest(job_for(project_id))
 
     assert [r.get_method() for r in fake.requests] == ["GET"]
-    assert project(conn, project_id)[0] == "fetching"
+    assert project(conn, project_id)[0] == "parsing"
     assert list(temp_root.iterdir()) == []
 
 
@@ -381,4 +382,23 @@ def test_project_without_code_fails_permanently(
         "failed",
         1,
     )
+    assert list(temp_root.iterdir()) == []
+
+
+@pytest.mark.usefixtures("env")
+def test_project_over_3000_chunks_fails_permanently(
+    conn: psycopg.Connection[TupleRow],
+    web: Callable[[dict[str, Route]], FakeWeb],
+    temp_root: Path,
+) -> None:
+    code = "".join(f"def f{i}(): pass\n" for i in range(3000)).encode()
+    project_id = add_project(conn)
+    web(github_routes(tarball({"repo/many.py": code})))
+    job_id = add_job(conn, payload=f'{{"project_id": "{project_id}"}}')
+
+    run_once(conn, "worker-1", HANDLERS)
+
+    assert project(conn, project_id)[:2] == ("failed", TOO_MANY_CHUNKS)
+    row = job_row(conn, job_id)
+    assert (row["status"], row["attempts"]) == ("failed", 1)
     assert list(temp_root.iterdir()) == []

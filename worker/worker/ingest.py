@@ -1,8 +1,8 @@
 """The "ingest" job: fetch a project's source, extract it safely into a temp folder,
-then keep only the files later stages need, with secrets redacted.
+keep only the files later stages need (secrets redacted), then parse them into chunks.
 
-Later blocks add stages that read the kept files (parse, chunk, embed); for now the job
-completes once the files are selected. The temp folder is always deleted.
+B8 adds embedding and storage after the chunks; for now the job completes once the
+chunks are made. The temp folder is always deleted.
 """
 
 import os
@@ -14,7 +14,7 @@ from core.github import parse_github_url
 from core.queue import Job, PermanentError
 from psycopg.rows import TupleRow
 
-from worker import extract, fetch, files
+from worker import chunks, extract, fetch, files
 from worker.errors import (
     INVALID_URL,
     NO_SOURCE,
@@ -65,6 +65,12 @@ def ingest(job: Job) -> None:
             )
             if not selection.has_code:
                 raise ingest_error(NO_SOURCE)
+            conn.execute(
+                "update app.projects set status = 'parsing' where id = %s",
+                (project_id,),
+            )
+            # B8 embeds and stores these chunks; until then the job ends here.
+            chunks.chunk_files(selection.files)
         except Exception as error:
             if job.attempts >= job.max_attempts or isinstance(error, PermanentError):
                 # Only messages written for users reach the project; anything else is

@@ -1,3 +1,4 @@
+import json
 import os
 import uuid
 from collections.abc import Iterator
@@ -114,3 +115,12 @@ def one(conn: psycopg.Connection[TupleRow], query: str, params: tuple[Any, ...])
     row = conn.execute(query, params).fetchone()
     assert row is not None
     return row[0]
+
+
+def act_as(conn: psycopg.Connection[TupleRow], user_id: uuid.UUID) -> None:
+    """Switches the current transaction to the authenticated role with the user's JWT claims."""
+    conn.execute("set local role authenticated")
+    conn.execute(
+        "select set_config('request.jwt.claims', %s, true)",
+        (json.dumps({"sub": str(user_id), "role": "authenticated"}),),
+    )

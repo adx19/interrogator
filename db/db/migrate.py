@@ -26,6 +26,7 @@ def apply_migrations(url: str) -> list[str]:
             "create table if not exists schema_migrations ("
             "filename text primary key, applied_at timestamptz not null default now())"
         )
+        conn.execute("alter table schema_migrations enable row level security")
         done = {
             row[0] for row in conn.execute("select filename from schema_migrations")
         }

@@ -7,7 +7,7 @@ Last updated: 29 Nov 2026
 | Block | Status |
 | --- | --- |
 | B1 Scaffold and CI | Done; merged into `main` (CI green) |
-| B2 Schema, migrations, RLS | Done on `block/B2-schema`; waiting for push, CI and merge |
+| B2 Schema, migrations, RLS | Done; merged into `main` (CI green) |
 | B3 Auth | Next |
 
 ## B1: what is done

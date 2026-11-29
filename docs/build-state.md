@@ -11,7 +11,7 @@ Last updated: 29 Nov 2026
 | B3 Auth | Done; merged into `main` (CI green) |
 | B4 Job queue | Done; merged into `main` (CI green) |
 | B5 Source fetch and safe extract | Done; merged into `main` (CI green) |
-| B6 Secret scanner and filter | Done on `block/B6-filter`; waiting for push, CI and merge |
+| B6 Secret scanner and filter | Done; merged into `main` (CI green) |
 | B7 Parser and chunker | Next |
 
 ## B1: what is done
@@ -61,7 +61,7 @@ Last updated: 29 Nov 2026
 ## B6: what is done
 
 - `0005_project_file_counts.sql`: `app.projects` gets `files_kept`, `files_skipped`, `secret_files_skipped`, `secrets_redacted` (int, default 0).
-- `worker/worker/files.py`: `select_files(root)` keeps `.py`, `.js`, `.jsx`, `.ts`, `.tsx` and `README` / `README.md` (any case); skips the folders `.git`, `node_modules`, `.venv`, `venv`, `__pycache__`, `dist`, `build`, `.next`, `coverage`, lock files, `.min.js`, files over 1 MB and anything that is not UTF-8 text (or contains NUL). Secret files are recognised by name and never opened: `.env`, `.env.*`, `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519` (with or without `.pub`), and `.pem`, `.key`, `.p12`, `.pfx`, `.p8`, `.ppk`, `.jks`, `.keystore`. Returns a `FileSelection`: the kept files (`SourceFile`: relative path, language, redacted text) and the counts.
+- `worker/worker/files.py`: `select_files(root)` keeps `.py`, `.js`, `.jsx`, `.ts`, `.tsx` and `README` / `README.md` (any case); skips the folders `.git`, `node_modules`, `.venv`, `venv`, `__pycache__`, `dist`, `build`, `.next`, `coverage`, lock files, `.min.js`, files over 1 MB and anything that is not UTF-8 text (or contains NUL). Secret files are recognised by name and never opened: `.env`, `.env.*` (except `.env.example`, `.env.sample` and `.env.template`, which hold names only: they are counted as ordinary skipped files and are not read either), `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519` (with or without `.pub`), and `.pem`, `.key`, `.p12`, `.pfx`, `.p8`, `.ppk`, `.jks`, `.keystore`. Returns a `FileSelection`: the kept files (`SourceFile`: relative path, language, redacted text) and the counts.
 - `worker/worker/redaction.py`: one `PATTERNS` list (private key blocks, AWS access keys, GitHub tokens, Slack tokens and webhooks, Stripe live keys, Google API keys, JWTs, the password in `scheme://user:password@host`, quoted values assigned to names containing password, passwd, secret, token or api_key). Each match becomes `[REDACTED]` plus the line breaks it covered, so line numbers stay the same.
 - The ingest handler runs the filter inside the temp folder, stores the counts, and fails permanently with "No Python, JavaScript or TypeScript files found." when no code file is kept (a README alone is not enough). Later stages get `selection.files` in memory.
 - Tests: worker 121 + 2 Linux-only (55 redaction, 5 filter, 15 ingest), db 47. An end-to-end test checks that neither a redacted secret nor a `.env` value appears in the project row, the job rows or the logs.

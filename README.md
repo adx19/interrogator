@@ -11,7 +11,7 @@ Setup, once:
 ```bash
 cp .env.example .env    # then fill in the three values
 py -3.12 -m venv .venv
-.venv/Scripts/python -m pip install --no-cache-dir -c constraints.txt -e "./core[dev]" -e "./api[dev]" -e "./worker[dev]"
+.venv/Scripts/python -m pip install --no-cache-dir -c constraints.txt -e "./core[dev]" -e "./api[dev]" -e "./worker[dev]" -e "./db[dev]"
 npm install -g corepack@0.36.0
 corepack enable
 pnpm -C web install --frozen-lockfile
@@ -21,6 +21,8 @@ Start:
 
 ```bash
 docker compose up -d                                     # Postgres with pgvector on 127.0.0.1:5433
+set -a; . ./.env; set +a                                 # load .env into this shell
+.venv/Scripts/python -m db.migrate --local               # local auth shim, then the migrations
 .venv/Scripts/uvicorn api.main:app --reload --port 8010  # API on http://127.0.0.1:8010/health
 pnpm -C web dev                                          # web on http://localhost:3000
 ```
@@ -30,10 +32,11 @@ Stop the database with `docker compose down` (add `-v` to also delete its data).
 ## Run the checks
 
 ```bash
+docker compose up -d
 ./check.sh
 ```
 
-It runs ruff (format and lint), mypy and pytest for `core/`, `api/` and `worker/`, then `pnpm -C web run check` (Prettier, ESLint, TypeScript, Vitest and a production build). GitHub Actions runs the same script on every push and pull request.
+It runs ruff (format and lint), mypy and pytest for `core/`, `api/`, `worker/` and `db/` (the `db/` tests use the local Postgres and `DATABASE_URL` from `.env`), then `pnpm -C web run check` (Prettier, ESLint, TypeScript, Vitest and a production build). GitHub Actions runs the same script on every push and pull request.
 
 ## Limits
 
@@ -47,11 +50,11 @@ It runs ruff (format and lint), mypy and pytest for `core/`, `api/` and `worker/
 1. `git pull --rebase`, then make a branch, for example `git switch -c update-2026-12`.
 2. See what is outdated: `.venv/Scripts/python -m pip list --outdated`, `pnpm -C web outdated`, and the tags of `pgvector/pgvector` on Docker Hub (keep the same Postgres major version as Supabase).
 3. Update one thing at a time, then run `./check.sh`:
-   - Python: change the exact pin in the `pyproject.toml` files (pytest, ruff and mypy are pinned in all three), then rebuild the environment and the constraints file:
+   - Python: change the exact pin in the `pyproject.toml` files (pytest, ruff and mypy are pinned in all four), then rebuild the environment and the constraints file:
      ```bash
      rm -rf .venv
      py -3.12 -m venv .venv
-     .venv/Scripts/python -m pip install --no-cache-dir -e "./core[dev]" -e "./api[dev]" -e "./worker[dev]"
+     .venv/Scripts/python -m pip install --no-cache-dir -e "./core[dev]" -e "./api[dev]" -e "./worker[dev]" -e "./db[dev]"
      .venv/Scripts/python -m pip freeze --exclude-editable > constraints.txt
      ```
    - Web: `pnpm -C web add --save-exact <package>@<version>` (add `--save-dev` for dev tools).

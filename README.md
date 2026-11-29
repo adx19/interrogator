@@ -1,0 +1,73 @@
+# Interrogator
+
+A user signs in, uploads a public GitHub repo or a zip of their project, picks a job role (backend, frontend, full-stack, DevOps and cloud) and a level (intern, junior, mid, senior), and an interviewer asks questions grounded in their own code, with adaptive follow-ups and one bug-fix task. Each answer is scored against a rubric, and the report ends with a predicted Pass, Waitlist or Fail and the reason. For students and early-career developers preparing for interviews.
+
+## Run it locally
+
+You need Git, Docker Desktop, Python 3.12, Node.js 26.13.1 and a Bash shell (Git Bash on Windows). Run every command from the repo root. On macOS or Linux, use `python3.12` instead of `py -3.12` and `.venv/bin/` wherever this README says `.venv/Scripts/`.
+
+Setup, once:
+
+```bash
+cp .env.example .env    # then fill in the three values
+py -3.12 -m venv .venv
+.venv/Scripts/python -m pip install --no-cache-dir -c constraints.txt -e "./core[dev]" -e "./api[dev]" -e "./worker[dev]"
+npm install -g corepack@0.36.0
+corepack enable
+pnpm -C web install --frozen-lockfile
+```
+
+Start:
+
+```bash
+docker compose up -d                         # Postgres with pgvector on 127.0.0.1:5433
+.venv/Scripts/uvicorn api.main:app --reload  # API on http://127.0.0.1:8000/health
+pnpm -C web dev                              # web on http://localhost:3000
+```
+
+Stop the database with `docker compose down` (add `-v` to also delete its data).
+
+## Run the checks
+
+```bash
+./check.sh
+```
+
+It runs ruff (format and lint), mypy and pytest for `core/`, `api/` and `worker/`, then `pnpm -C web run check` (Prettier, ESLint, TypeScript, Vitest and a production build). GitHub Actions runs the same script on every push and pull request.
+
+## Limits
+
+- The API runs on Render's free tier, which sleeps when idle: the first request after a pause can take about a minute.
+- The worker runs on the developer's PC, not on a host, so new projects are only processed while it is running.
+
+## Maintenance
+
+### How to update
+
+1. `git pull --rebase`, then make a branch, for example `git switch -c update-2026-12`.
+2. See what is outdated: `.venv/Scripts/python -m pip list --outdated`, `pnpm -C web outdated`, and the tags of `pgvector/pgvector` on Docker Hub (keep the same Postgres major version as Supabase).
+3. Update one thing at a time, then run `./check.sh`:
+   - Python: change the exact pin in the `pyproject.toml` files (pytest, ruff and mypy are pinned in all three), then rebuild the environment and the constraints file:
+     ```bash
+     rm -rf .venv
+     py -3.12 -m venv .venv
+     .venv/Scripts/python -m pip install --no-cache-dir -e "./core[dev]" -e "./api[dev]" -e "./worker[dev]"
+     .venv/Scripts/python -m pip freeze --exclude-editable > constraints.txt
+     ```
+   - Web: `pnpm -C web add --save-exact <package>@<version>` (add `--save-dev` for dev tools).
+   - Node.js: change `web/.node-version` and `engines.node` in `web/package.json`. pnpm: change `packageManager` in `web/package.json`.
+   - Postgres image: change the tag in `docker-compose.yml`.
+4. Merge the branch into `main` only when `./check.sh` passes and CI is green.
+
+### How to deploy
+
+Pushing `main` deploys `web/` to Vercel and `api/` to Render once both are connected to the repo. Secrets go in each host's environment settings, never in the repo; `.env.example` lists the names.
+
+### What to check after
+
+- `./check.sh` passes and CI is green on GitHub.
+- `git status` shows only the files you meant to change.
+- After a deploy: the API's `/health` returns `{"status": "ok"}` and the web home page loads.
+- Export the Supabase database before big changes.
+
+Next.js telemetry is turned off in the web scripts (`NEXT_TELEMETRY_DISABLED=1`).

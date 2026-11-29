@@ -53,9 +53,9 @@ Last updated: 29 Nov 2026
 - `core/core/github.py`: `parse_github_url` accepts only `https://github.com/<owner>/<repo>` with an optional trailing `.git` or `/` (owner: letters, digits, single inner hyphens, at most 39; repo: letters, digits, `.`, `_`, `-`, at most 100, not `.`, `..` or ending in `.git`). The API reuses it in B14.
 - `worker/worker/fetch.py` (standard library `urllib`, redirects never followed, 30 s timeout): `latest_sha` reads the default branch and its latest commit from the GitHub API and checks it is 40 hex characters; `download_github` streams `codeload.github.com/<owner>/<repo>/tar.gz/<sha>`; `download_upload` streams `<SUPABASE_URL>/storage/v1/object/uploads/<storage_path>` with the service key in `apikey` and `Authorization: Bearer` (the same headers Supabase's own client sends). Downloads stop past 50 MB.
 - `worker/worker/extract.py`: tar.gz and zip under the same rules: no absolute or drive paths, no `..`, no `:` in names (Windows data streams), no links, devices or FIFOs; tarfile's `data_filter` plus own checks; real bytes counted while writing (stop past 50 MB); stop past 2,000 files; a single top folder is stripped (GitHub's, or a zipped folder); file modes from the archive are never applied.
-- `worker/worker/ingest.py`, registered as kind `ingest`: sets the project to `fetching`, stores `commit_sha` for GitHub projects, fetches and extracts into a fresh temp folder that is always deleted. On the final attempt it sets the project to `failed` with the user-safe message (anything that is not one of ours becomes "Something went wrong. Try again later.").
+- `worker/worker/ingest.py`, registered as kind `ingest`: sets the project to `fetching`, stores `commit_sha` for GitHub projects, fetches and extracts into a fresh temp folder that is always deleted. Errors retrying can't fix (not found or private, too large, too many files, unsafe archive, invalid URL, unreadable archive) raise `PermanentIngestError`, a `core.queue.PermanentError`: the worker fails the job at once and the project is set to `failed` with the user-safe message. Network and unexpected errors keep the 3 attempts; on the last one the project is set to `failed` (anything that is not one of our messages becomes "Something went wrong. Try again later.").
 - User messages live in `worker/worker/errors.py`. Limits: 50 MB = 50 x 1024 x 1024 bytes; 2,000 files (directories don't count).
-- Tests: core 42 (35 URL), worker 53 + 2 Linux-only (25 extract, 15 fetch, 7 ingest). A real run against the public repo octocat/Hello-World fetched, extracted and stripped the top folder.
+- Tests: core 42 (35 URL), worker 59 + 2 Linux-only (25 extract, 15 fetch, 12 ingest, 7 loop). A real run against the public repo octocat/Hello-World fetched, extracted and stripped the top folder.
 
 ## Notes for later blocks
 
@@ -74,8 +74,7 @@ Last updated: 29 Nov 2026
 - The worker keeps one database connection for its whole run; if the connection drops it exits with an error. B18 (Docker): restart it automatically (for example `restart: unless-stopped`).
 - B8: delete the zip upload from Storage only once the whole ingest succeeds (B5 never deletes it).
 - After a successful B5 ingest the project stays `fetching`, because the later stages (B6 to B8) set the next statuses.
-- Errors that retrying can't fix (not found, too large, unsafe) are still retried 3 times, as the worker does for every error. Failing them at once would need a small change in the B4 worker loop (user's OK needed).
-- The GitHub API allows 60 unauthenticated requests per hour per IP (2 per ingest). If that becomes a limit, add an optional token.
+- GitHub allows 60 unauthenticated API requests an hour (2 per ingest); an optional GITHUB_TOKEN raises it to 5,000 if needed.
 - `jobs.last_error` keeps the raw error type and first line (internal only, never shown to users).
 - ESLint 10.16.0 works with `eslint-config-next` 16.4.6, but three of its plugins (react, jsx-a11y, import) do not list ESLint 10 in their peer ranges yet, so pnpm prints a peer warning.
 

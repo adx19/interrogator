@@ -14,6 +14,10 @@ from psycopg.rows import TupleRow
 BACKOFF_SECONDS = (30, 120, 480)
 
 
+class PermanentError(Exception):
+    """Raised by a handler when retrying can't help: the job fails at once."""
+
+
 @dataclass(frozen=True)
 class Job:
     id: int

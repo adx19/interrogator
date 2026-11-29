@@ -11,7 +11,7 @@ from collections.abc import Callable
 from types import FrameType
 
 import psycopg
-from core.queue import Job, claim, complete, describe, fail, reclaim
+from core.queue import Job, PermanentError, claim, complete, describe, fail, reclaim
 from psycopg.rows import TupleRow
 
 from worker.ingest import ingest
@@ -40,7 +40,8 @@ def run_once(
     try:
         handler(job)
     except Exception as error:  # noqa: BLE001 - any handler error is a failed attempt
-        fail(conn, job, worker_id, describe(error))
+        permanent = isinstance(error, PermanentError)
+        fail(conn, job, worker_id, describe(error), retry=not permanent)
     else:
         complete(conn, job, worker_id)
     return True

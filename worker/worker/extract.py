@@ -20,7 +20,7 @@ from worker.errors import (
     TOO_MANY_FILES,
     UNREADABLE,
     UNSAFE,
-    IngestError,
+    ingest_error,
 )
 
 CHUNK = 64 * 1024
@@ -40,16 +40,16 @@ class _Writer:
         """The path for an entry name, or None for an empty name such as "./"."""
         name = name.replace("\\", "/")
         if name.startswith("/") or _DRIVE.match(name) or "\x00" in name:
-            raise IngestError(UNSAFE)
+            raise ingest_error(UNSAFE)
         parts = [part for part in name.split("/") if part not in ("", ".")]
         # ":" would write an alternate data stream on Windows.
         if any(part == ".." or ":" in part for part in parts):
-            raise IngestError(UNSAFE)
+            raise ingest_error(UNSAFE)
         if not parts:
             return None
         path = self.dest.joinpath(*parts)
         if not path.resolve().is_relative_to(self.dest):
-            raise IngestError(UNSAFE)
+            raise ingest_error(UNSAFE)
         return path
 
     def directory(self, name: str) -> None:
@@ -63,13 +63,13 @@ class _Writer:
             return
         self.files += 1
         if self.files > MAX_FILES:
-            raise IngestError(TOO_MANY_FILES)
+            raise ingest_error(TOO_MANY_FILES)
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open("wb") as out:
             while chunk := source.read(CHUNK):
                 self.bytes += len(chunk)
                 if self.bytes > MAX_BYTES:
-                    raise IngestError(TOO_LARGE)
+                    raise ingest_error(TOO_LARGE)
                 out.write(chunk)
 
     def root(self) -> Path:
@@ -86,21 +86,21 @@ def extract_tar(archive: Path, dest: Path) -> Path:
         with tarfile.open(archive, "r:gz") as tar:
             for member in tar:
                 if not (member.isfile() or member.isdir()):
-                    raise IngestError(UNSAFE)
+                    raise ingest_error(UNSAFE)
                 try:
                     tarfile.data_filter(member, str(writer.dest))
                 except tarfile.FilterError:
-                    raise IngestError(UNSAFE) from None
+                    raise ingest_error(UNSAFE) from None
                 if member.isdir():
                     writer.directory(member.name)
                     continue
                 source = tar.extractfile(member)
                 if source is None:
-                    raise IngestError(UNREADABLE)
+                    raise ingest_error(UNREADABLE)
                 with source:
                     writer.file(member.name, source)
     except (tarfile.TarError, EOFError, zlib.error, OSError):
-        raise IngestError(UNREADABLE) from None
+        raise ingest_error(UNREADABLE) from None
     return writer.root()
 
 
@@ -112,12 +112,12 @@ def extract_zip(archive: Path, dest: Path) -> Path:
                 # Unix file type bits, when the zip was made on a Unix system.
                 mode = info.external_attr >> 16
                 if stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR):
-                    raise IngestError(UNSAFE)
+                    raise ingest_error(UNSAFE)
                 if info.is_dir():
                     writer.directory(info.filename)
                     continue
                 with zf.open(info) as source:
                     writer.file(info.filename, source)
     except (zipfile.BadZipFile, RuntimeError, EOFError, zlib.error, OSError):
-        raise IngestError(UNREADABLE) from None
+        raise ingest_error(UNREADABLE) from None
     return writer.root()

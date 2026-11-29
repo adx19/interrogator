@@ -13,7 +13,14 @@ from core.queue import Job
 from psycopg.rows import TupleRow
 
 from worker import extract, fetch
-from worker.errors import NOT_FOUND, UNEXPECTED, UNSAFE, IngestError
+from worker.errors import (
+    INVALID_URL,
+    NOT_FOUND,
+    UNEXPECTED,
+    UNREADABLE,
+    UNSAFE,
+    IngestError,
+)
 from worker.ingest import ingest
 from worker.main import HANDLERS, run_once
 
@@ -156,7 +163,7 @@ def test_failure_before_the_last_attempt_leaves_the_project_retrying(
     temp_root: Path,
 ) -> None:
     project_id = add_project(conn)
-    web({})
+    web({"https://api.github.com/repos/octo/hello": 500})
 
     with pytest.raises(IngestError):
         ingest(job_for(project_id, attempts=1))
@@ -228,5 +235,66 @@ def test_worker_runs_ingest_and_records_the_final_failure(
     assert (status, error) == ("failed", NOT_FOUND)
     row = job_row(conn, job_id)
     assert row["status"] == "failed"
-    assert row["last_error"] == f"IngestError: {NOT_FOUND}"
+    assert row["last_error"] == f"PermanentIngestError: {NOT_FOUND}"
     assert "Traceback" not in row["last_error"]
+
+
+@pytest.mark.usefixtures("env")
+@pytest.mark.parametrize(
+    ("archive", "message"),
+    [
+        (None, NOT_FOUND),
+        (tarball({"repo/ok.txt": b"x", "../evil": b"x"}), UNSAFE),
+        (b"not an archive", UNREADABLE),
+    ],
+)
+def test_permanent_error_fails_after_one_attempt(
+    conn: psycopg.Connection[TupleRow],
+    web: Callable[[dict[str, Route]], FakeWeb],
+    temp_root: Path,
+    archive: bytes | None,
+    message: str,
+) -> None:
+    project_id = add_project(conn)
+    web(github_routes(archive) if archive else {})
+    job_id = add_job(conn, payload=f'{{"project_id": "{project_id}"}}')
+
+    run_once(conn, "worker-1", HANDLERS)
+
+    assert project(conn, project_id)[:2] == ("failed", message)
+    row = job_row(conn, job_id)
+    assert (row["status"], row["attempts"]) == ("failed", 1)
+    assert list(temp_root.iterdir()) == []
+
+
+@pytest.mark.usefixtures("env")
+def test_invalid_stored_url_fails_after_one_attempt(
+    conn: psycopg.Connection[TupleRow],
+    web: Callable[[dict[str, Route]], FakeWeb],
+) -> None:
+    project_id = add_project(conn, source_url="https://evil.com/octo/hello")
+    fake = web({})
+    job_id = add_job(conn, payload=f'{{"project_id": "{project_id}"}}')
+
+    run_once(conn, "worker-1", HANDLERS)
+
+    assert project(conn, project_id)[:2] == ("failed", INVALID_URL)
+    assert job_row(conn, job_id)["attempts"] == 1
+    assert fake.requests == []
+
+
+@pytest.mark.usefixtures("env")
+def test_network_error_still_retries(
+    conn: psycopg.Connection[TupleRow],
+    web: Callable[[dict[str, Route]], FakeWeb],
+) -> None:
+    project_id = add_project(conn)
+    web({"https://api.github.com/repos/octo/hello": 503})
+    job_id = add_job(conn, payload=f'{{"project_id": "{project_id}"}}')
+
+    run_once(conn, "worker-1", HANDLERS)
+
+    row = job_row(conn, job_id)
+    assert (row["status"], row["attempts"]) == ("queued", 1)
+    assert 28 <= row["delay"] <= 30
+    assert project(conn, project_id)[:2] == ("fetching", None)

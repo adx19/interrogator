@@ -22,7 +22,7 @@ from worker.errors import (
     NOT_FOUND,
     TOO_LARGE,
     UNEXPECTED,
-    IngestError,
+    ingest_error,
 )
 
 GITHUB_API = "https://api.github.com"
@@ -65,9 +65,11 @@ def _get(url: str, headers: dict[str, str], not_found: str) -> IO[bytes]:
         return open_url(request)
     except urllib.error.HTTPError as error:
         error.close()
-        raise IngestError(not_found if error.code == 404 else DOWNLOAD_FAILED) from None
+        raise ingest_error(
+            not_found if error.code == 404 else DOWNLOAD_FAILED
+        ) from None
     except OSError:
-        raise IngestError(DOWNLOAD_FAILED) from None
+        raise ingest_error(DOWNLOAD_FAILED) from None
 
 
 def _read_json(response: IO[bytes]) -> Any:
@@ -75,7 +77,7 @@ def _read_json(response: IO[bytes]) -> Any:
         with response:
             return json.loads(response.read(1_000_000))
     except (OSError, ValueError):
-        raise IngestError(DOWNLOAD_FAILED) from None
+        raise ingest_error(DOWNLOAD_FAILED) from None
 
 
 def latest_sha(repo: GitHubRepo) -> str:
@@ -84,16 +86,16 @@ def latest_sha(repo: GitHubRepo) -> str:
     info = _read_json(_get(base, GITHUB_HEADERS, NOT_FOUND))
     branch = info.get("default_branch") if isinstance(info, dict) else None
     if not isinstance(branch, str) or not branch:
-        raise IngestError(DOWNLOAD_FAILED)
+        raise ingest_error(DOWNLOAD_FAILED)
     headers = {**GITHUB_HEADERS, "Accept": "application/vnd.github.sha"}
     response = _get(f"{base}/commits/{quote(branch, safe='')}", headers, NOT_FOUND)
     try:
         with response:
             sha = response.read(100).decode("ascii", "replace").strip()
     except OSError:
-        raise IngestError(DOWNLOAD_FAILED) from None
+        raise ingest_error(DOWNLOAD_FAILED) from None
     if not _SHA.fullmatch(sha):
-        raise IngestError(DOWNLOAD_FAILED)
+        raise ingest_error(DOWNLOAD_FAILED)
     return sha
 
 
@@ -104,15 +106,15 @@ def _save(response: IO[bytes], target: Path) -> None:
             while chunk := response.read(CHUNK):
                 received += len(chunk)
                 if received > MAX_BYTES:
-                    raise IngestError(TOO_LARGE)
+                    raise ingest_error(TOO_LARGE)
                 out.write(chunk)
     except OSError:
-        raise IngestError(DOWNLOAD_FAILED) from None
+        raise ingest_error(DOWNLOAD_FAILED) from None
 
 
 def download_github(repo: GitHubRepo, sha: str, target: Path) -> None:
     if not _SHA.fullmatch(sha):
-        raise IngestError(DOWNLOAD_FAILED)
+        raise ingest_error(DOWNLOAD_FAILED)
     url = f"{CODELOAD}/{repo.owner}/{repo.repo}/tar.gz/{sha}"
     _save(_get(url, {}, NOT_FOUND), target)
 
@@ -124,7 +126,7 @@ def download_upload(storage_path: str, target: Path) -> None:
         _STORAGE_SEGMENT.fullmatch(part) and part not in (".", "..")
         for part in segments
     ):
-        raise IngestError(UNEXPECTED)
+        raise ingest_error(UNEXPECTED)
     base = os.environ["SUPABASE_URL"].rstrip("/")
     key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
     url = f"{base}/storage/v1/object/{STORAGE_BUCKET}/{storage_path}"

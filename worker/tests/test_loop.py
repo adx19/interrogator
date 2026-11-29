@@ -2,7 +2,7 @@ import threading
 
 import psycopg
 from conftest import add_job, job_row
-from core.queue import Job
+from core.queue import Job, PermanentError
 from psycopg.rows import TupleRow
 
 from worker.main import run, run_once
@@ -93,3 +93,21 @@ def test_stop_finishes_the_current_job_then_exits(
 
     assert job_row(conn, first_id)["status"] == "done"
     assert job_row(conn, second_id)["status"] == "queued"
+
+
+def test_permanent_error_fails_the_job_at_once(
+    conn: psycopg.Connection[TupleRow],
+) -> None:
+    job_id = add_job(conn)
+
+    def hopeless(job: Job) -> None:
+        raise PermanentError("cannot succeed")
+
+    run_once(conn, "worker-1", {"ingest": hopeless})
+
+    row = job_row(conn, job_id)
+    assert (row["status"], row["attempts"], row["last_error"]) == (
+        "failed",
+        1,
+        "PermanentError: cannot succeed",
+    )

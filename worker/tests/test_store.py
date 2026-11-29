@@ -14,6 +14,7 @@ from conftest import (
     job_row,
 )
 from core import embed
+from core.topics import all_topics
 from psycopg.rows import TupleRow
 from test_ingest import add_project, github_routes, project, tarball, zipped
 
@@ -206,3 +207,71 @@ def test_failed_upload_delete_does_not_fail_the_job(
     assert "upload delete failed" in caplog.text
     assert "service-key" not in caplog.text
     assert "u/p.zip" not in caplog.text
+
+
+def topic_matches(
+    conn: psycopg.Connection[TupleRow], project_id: uuid.UUID
+) -> list[tuple[str, int, uuid.UUID, float]]:
+    rows = conn.execute(
+        "select topic_id, rank, owner_id, score from app.topic_matches"
+        " where project_id = %s order by topic_id, rank",
+        (project_id,),
+    ).fetchall()
+    return [(r[0], r[1], uuid.UUID(str(r[2])), r[3]) for r in rows]
+
+
+@pytest.mark.usefixtures("env")
+def test_topic_matches_are_stored_for_every_topic(
+    conn: psycopg.Connection[TupleRow],
+    web: Callable[[dict[str, Route]], FakeWeb],
+) -> None:
+    project_id = add_project(conn)
+    owner = owner_of(conn, project_id)
+    web(github_routes(tarball({"repo/app.py": APP})))
+
+    run_ingest(conn, project_id)
+
+    matches = topic_matches(conn, project_id)
+    topic_ids = {topic.id for topic in all_topics()}
+    assert {m[0] for m in matches} == topic_ids
+    assert len(matches) == 3 * len(topic_ids)
+    for topic_id in topic_ids:
+        mine = [m for m in matches if m[0] == topic_id]
+        assert [m[1] for m in mine] == [1, 2, 3]
+        assert [m[3] for m in mine] == sorted((m[3] for m in mine), reverse=True)
+    assert {m[2] for m in matches} == {owner}
+
+
+@pytest.mark.usefixtures("env")
+def test_topic_matches_keep_the_top_12(
+    conn: psycopg.Connection[TupleRow],
+    web: Callable[[dict[str, Route]], FakeWeb],
+) -> None:
+    code = "".join(f"def f{i}(): pass\n" for i in range(30)).encode()
+    project_id = add_project(conn)
+    web(github_routes(tarball({"repo/many.py": code})))
+
+    run_ingest(conn, project_id)
+
+    ranks = [m[1] for m in topic_matches(conn, project_id) if m[0] == "caching"]
+    assert ranks == list(range(1, 13))
+
+
+@pytest.mark.usefixtures("env")
+def test_topic_matches_are_replaced_on_rerun_and_absent_after_failure(
+    conn: psycopg.Connection[TupleRow],
+    web: Callable[[dict[str, Route]], FakeWeb],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_id = add_project(conn)
+    web(github_routes(tarball({"repo/app.py": APP})))
+
+    run_ingest(conn, project_id)
+    first = len(topic_matches(conn, project_id))
+    run_ingest(conn, project_id)
+    assert len(topic_matches(conn, project_id)) == first
+
+    other = add_project(conn)
+    monkeypatch.setattr(embed, "get_embedder", lambda: FakeEmbedder(bad_at=1))
+    run_ingest(conn, other)
+    assert topic_matches(conn, other) == []

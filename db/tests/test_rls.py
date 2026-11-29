@@ -154,3 +154,31 @@ def test_anon_role_has_no_access(db_url: str, table: str) -> None:
 
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute(f"select count(*) from app.{table}")
+
+
+def test_topic_matches_are_owner_read_only(db_url: str) -> None:
+    with psycopg.connect(db_url) as conn:
+        a = seed_user(conn)
+        b = seed_user(conn)
+        conn.execute(
+            "insert into app.topic_matches"
+            " (project_id, owner_id, topic_id, chunk_id, rank, score)"
+            " values (%s, %s, 'caching', %s, 1, 0.9)",
+            (a["project_id"], a["user_id"], a["chunk_id"]),
+        )
+        conn.commit()
+        count = "select count(*) from app.topic_matches where project_id = %s"
+
+        act_as(conn, b["user_id"])
+        assert one(conn, count, (a["project_id"],)) == 0
+        conn.rollback()
+
+        act_as(conn, a["user_id"])
+        assert one(conn, count, (a["project_id"],)) == 1
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(
+                "insert into app.topic_matches"
+                " (project_id, owner_id, topic_id, chunk_id, rank, score)"
+                " values (%s, %s, 'caching', %s, 2, 0.5)",
+                (a["project_id"], a["user_id"], a["chunk_id"]),
+            )

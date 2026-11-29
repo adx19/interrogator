@@ -1,23 +1,41 @@
-"""Embeds a project's chunks and stores them with their vectors.
+"""Embeds a project's chunks and stores them with their vectors and topic matches.
 
 Embedding runs first, outside any transaction, because it can take minutes. Storing is
-one transaction: delete the project's old chunks, insert the new ones in batches, and
-mark the project ready. If anything fails it rolls back, so nothing is half-written.
+one transaction: delete the project's old chunks, insert the new ones in batches, store
+each topic's best chunks, and mark the project ready. If anything fails it rolls back,
+so nothing is half-written.
 """
 
 from typing import Any
 
 import psycopg
 from core.embed import BATCH_SIZE, Embedder
+from core.topics import all_topics
 from psycopg.rows import TupleRow
 
 from worker.chunks import Chunk
+
+TOPIC_MATCHES = 12
 
 _INSERT = (
     "insert into app.chunks (project_id, owner_id, file_path, symbol, kind, start_line,"
     " end_line, language, content, embedding)"
     " values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::extensions.vector)"
 )
+
+# Exact cosine search over this project's chunks: "offset 0" keeps the planner from
+# using the shared HNSW index, which could return fewer than the limit after filtering.
+_MATCH = """
+insert into app.topic_matches (project_id, owner_id, topic_id, chunk_id, rank, score)
+select %(project)s, %(owner)s, %(topic)s, id, row_number() over (order by distance),
+       1 - distance
+from (
+  select id, embedding operator(extensions.<=>) %(query)s::extensions.vector as distance
+  from (select id, embedding from app.chunks where project_id = %(project)s offset 0) c
+  order by distance
+  limit %(limit)s
+) best
+"""
 
 
 def embedding_text(chunk: Chunk) -> str:
@@ -58,11 +76,27 @@ def store_chunks(
         )
         for chunk, vector in zip(chunks, vectors, strict=True)
     ]
+    topics = all_topics()
+    queries = embedder.embed_queries([topic.description for topic in topics])
     with conn.transaction():
+        # Deleting the chunks also deletes their topic matches (foreign key cascade).
         conn.execute("delete from app.chunks where project_id = %s", (project_id,))
         with conn.cursor() as cursor:
             for start in range(0, len(rows), BATCH_SIZE):
                 cursor.executemany(_INSERT, rows[start : start + BATCH_SIZE])
+            cursor.executemany(
+                _MATCH,
+                [
+                    {
+                        "project": project_id,
+                        "owner": owner_id,
+                        "topic": topic.id,
+                        "query": _vector(query),
+                        "limit": TOPIC_MATCHES,
+                    }
+                    for topic, query in zip(topics, queries, strict=True)
+                ],
+            )
         conn.execute(
             "update app.projects set status = 'ready', error = null where id = %s",
             (project_id,),

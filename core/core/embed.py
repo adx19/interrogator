@@ -3,8 +3,8 @@
 The model is downloaded once into the repo's gitignored .cache folder; Hugging Face's
 own files go there too, so nothing is written outside the project. Its telemetry is off.
 
-Passages are embedded as they are. Queries (B9) need the model card's instruction in
-front: QUERY_INSTRUCTION. fastembed's query_embed does not add it for this model.
+Passages are embedded as they are. Queries get the model card's instruction in front
+(QUERY_INSTRUCTION) through embed_queries; fastembed's query_embed does not add it.
 """
 
 import os
@@ -22,6 +22,8 @@ CACHE = Path(__file__).resolve().parents[2] / ".cache"
 class Embedder(Protocol):
     def embed_passages(self, texts: list[str]) -> list[list[float]]: ...
 
+    def embed_queries(self, texts: list[str]) -> list[list[float]]: ...
+
 
 class FastEmbedder:
     def __init__(self) -> None:
@@ -32,6 +34,10 @@ class FastEmbedder:
         from fastembed import TextEmbedding
 
         self._model = TextEmbedding(MODEL_NAME, cache_dir=str(CACHE / "models"))
+
+    def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        """Search queries, with the model card's instruction in front."""
+        return self.embed_passages([QUERY_INSTRUCTION + text for text in texts])
 
     def embed_passages(self, texts: list[str]) -> list[list[float]]:
         return [

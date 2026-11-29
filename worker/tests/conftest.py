@@ -11,7 +11,7 @@ from typing import IO, Any
 import psycopg
 import pytest
 from core import embed
-from core.embed import DIMENSIONS
+from core.embed import DIMENSIONS, QUERY_INSTRUCTION
 from db.testing import migrated_database
 from psycopg.rows import TupleRow
 
@@ -126,6 +126,9 @@ class FakeEmbedder:
             self.texts.append(text)
             vectors.append(vector)
         return vectors
+
+    def embed_queries(self, texts: list[str]) -> list[list[float]]:
+        return [fake_vector(QUERY_INSTRUCTION + text) for text in texts]
 
 
 @pytest.fixture(autouse=True)

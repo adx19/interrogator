@@ -121,3 +121,25 @@ def test_readme_only_project_has_no_code(tmp_path: Path) -> None:
 
     assert selection.files_kept == 1
     assert not selection.has_code
+
+
+def test_env_templates_are_ordinary_skips_and_never_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    templates = [".env.example", ".env.sample", ".env.template"]
+    for name in [*templates, ".env.local", "app.py"]:
+        (tmp_path / name).write_bytes(b"NAME=value")
+    read: list[str] = []
+    original = Path.read_bytes
+
+    def spy(path: Path) -> bytes:
+        read.append(path.name)
+        return original(path)
+
+    monkeypatch.setattr(Path, "read_bytes", spy)
+
+    selection = select_files(tmp_path)
+
+    assert (selection.files_kept, selection.files_skipped) == (1, 3)
+    assert selection.secret_files_skipped == 1
+    assert read == ["app.py"]

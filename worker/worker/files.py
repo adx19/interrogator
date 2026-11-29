@@ -40,6 +40,8 @@ LOCK_FILES = {
 }
 SECRET_EXTENSIONS = {".pem", ".key", ".p12", ".pfx", ".p8", ".ppk", ".jks", ".keystore"}
 SECRET_KEY_NAMES = {"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"}
+# Templates hold variable names only: skipped like any unsupported file, not as secrets.
+ENV_TEMPLATES = {".env.example", ".env.sample", ".env.template"}
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,8 @@ class FileSelection:
 
 def is_secret_file(name: str) -> bool:
     lower = name.lower()
+    if lower in ENV_TEMPLATES:
+        return False
     if lower == ".env" or lower.startswith(".env."):
         return True
     if lower.removesuffix(".pub") in SECRET_KEY_NAMES:

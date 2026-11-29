@@ -41,5 +41,10 @@ jobs:
           .venv/bin/python -m pip install --no-cache-dir -c constraints.txt -e "./core[dev]" -e "./api[dev]" -e "./worker[dev]" -e "./db[dev]"
       - name: Install web packages
         run: pnpm -C web install --frozen-lockfile
+      - name: Cache the embedding model
+        uses: actions/cache@v6.1.0
+        with:
+          path: .cache/models
+          key: model-bge-small-en-v1.5-fastembed-0.9.1
       - name: Run checks
         run: ./check.sh

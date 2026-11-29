@@ -33,3 +33,6 @@ playwright-report/
 tmp/
 temp/
 *.log
+
+# Downloaded models and other caches
+.cache/

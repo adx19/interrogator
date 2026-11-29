@@ -9,7 +9,7 @@ Last updated: 29 Nov 2026
 | B1 Scaffold and CI | Done; merged into `main` (CI green) |
 | B2 Schema, migrations, RLS | Done; merged into `main` (CI green) |
 | B3 Auth | Done; merged into `main` (CI green) |
-| B4 Job queue | Done on `block/B4-queue`; waiting for push, CI and merge |
+| B4 Job queue | Done; merged into `main` (CI green) |
 | B5 Source fetch and safe extract | Next |
 
 ## B1: what is done

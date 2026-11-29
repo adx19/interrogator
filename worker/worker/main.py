@@ -14,12 +14,14 @@ import psycopg
 from core.queue import Job, claim, complete, describe, fail, reclaim
 from psycopg.rows import TupleRow
 
+from worker.ingest import ingest
+
 IDLE_SECONDS = 3
 
 Handler = Callable[[Job], None]
 
-# Kind of job -> function that does it. B4 ships none: ingest arrives in later blocks.
-HANDLERS: dict[str, Handler] = {}
+# Kind of job -> function that does it.
+HANDLERS: dict[str, Handler] = {"ingest": ingest}
 
 
 def run_once(

@@ -2,11 +2,11 @@ import io
 import urllib.error
 import urllib.request
 from collections.abc import Callable
-from email.message import Message
 from pathlib import Path
 from typing import IO
 
 import pytest
+from conftest import FakeWeb, Route
 from core.github import GitHubRepo
 
 from worker import fetch
@@ -15,27 +15,6 @@ from worker.fetch import download_github, download_upload, latest_sha
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 REPO = GitHubRepo("octo", "hello")
-
-Route = bytes | int | Callable[[], IO[bytes]]
-
-
-class FakeWeb:
-    """Stands in for the network: maps each URL to a body, an HTTP status or a stream."""
-
-    def __init__(self, routes: dict[str, Route]) -> None:
-        self.routes = routes
-        self.requests: list[urllib.request.Request] = []
-
-    def __call__(self, request: urllib.request.Request) -> IO[bytes]:
-        self.requests.append(request)
-        route = self.routes.get(request.full_url, 404)
-        if isinstance(route, int):
-            raise urllib.error.HTTPError(
-                request.full_url, route, "error", Message(), None
-            )
-        if isinstance(route, bytes):
-            return io.BytesIO(route)
-        return route()
 
 
 class EndlessStream(io.RawIOBase):

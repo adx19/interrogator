@@ -1,5 +1,9 @@
-from collections.abc import Iterator
-from typing import Any
+import io
+import urllib.error
+import urllib.request
+from collections.abc import Callable, Iterator
+from email.message import Message
+from typing import IO, Any
 
 import psycopg
 import pytest
@@ -63,3 +67,25 @@ def job_row(conn: psycopg.Connection[TupleRow], job_id: int) -> dict[str, Any]:
     return {
         column.name: value for column, value in zip(cur.description, row, strict=True)
     }
+
+
+Route = bytes | int | Callable[[], IO[bytes]]
+
+
+class FakeWeb:
+    """Stands in for the network: maps each URL to a body, an HTTP status or a stream."""
+
+    def __init__(self, routes: dict[str, Route]) -> None:
+        self.routes = routes
+        self.requests: list[urllib.request.Request] = []
+
+    def __call__(self, request: urllib.request.Request) -> IO[bytes]:
+        self.requests.append(request)
+        route = self.routes.get(request.full_url, 404)
+        if isinstance(route, int):
+            raise urllib.error.HTTPError(
+                request.full_url, route, "error", Message(), None
+            )
+        if isinstance(route, bytes):
+            return io.BytesIO(route)
+        return route()

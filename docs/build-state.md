@@ -8,7 +8,8 @@ Last updated: 29 Nov 2026
 | --- | --- |
 | B1 Scaffold and CI | Done; merged into `main` (CI green) |
 | B2 Schema, migrations, RLS | Done; merged into `main` (CI green) |
-| B3 Auth | Next |
+| B3 Auth | Done on `block/B3-auth`; waiting for push, CI and merge |
+| B4 Job queue | Next |
 
 ## B1: what is done
 
@@ -29,6 +30,14 @@ Last updated: 29 Nov 2026
 - `0001_extensions.sql`: pgvector in the `extensions` schema. `0002_tables.sql`: profiles, projects, chunks, bugfix_tasks, interview_sessions, questions, answers, evaluations, jobs, usage, with check constraints and indexes (HNSW cosine, GIN on `tsv`). `0003_rls.sql`: RLS on every table; one owner policy per user table for the `authenticated` role; none on jobs and usage. Grants: `authenticated` gets usage on `app`; select, insert, update and delete on profiles, projects, interview_sessions, questions, answers and evaluations; select only on chunks and bugfix_tasks (never `expected_fix`); nothing on jobs, usage and schema_migrations. `anon` gets nothing.
 - 42 tests in `db/tests/` run against a fresh database per run. CI has a Postgres 17 + pgvector service; `check.sh` loads `.env` for `DATABASE_URL`.
 
+## B3: what is done
+
+- `api/api/auth.py`: `require_user` reads `Authorization: Bearer <token>` and verifies it with PyJWT 2.15.1 against the Supabase JWKS (`<SUPABASE_URL>/auth/v1/.well-known/jwks.json`, kept in memory 5 minutes, one refetch for an unknown key id): ES256 or RS256 only, signature, expiry, audience `authenticated`, issuer `<SUPABASE_URL>/auth/v1`. Failure: 401 `{"code": "unauthorized", "message": "Missing or invalid access token."}`; JWKS unreachable: 503 `auth_unavailable`.
+- `api/api/database.py`: `user_db` opens one transaction per request on `DATABASE_URL` (connect timeout 5 s) with `set local role authenticated`, the verified claims in `request.jwt.claims`, and `search_path` = `app`.
+- `api/api/errors.py`: errors are `{"code", "message"}`; unexpected errors return 500 `internal_error` and log only the exception type.
+- `GET /me` returns `{"user_id", "display_name"}` (null without a profile), read through RLS.
+- 15 API tests, no network: a test key pair, a fake JWKS, signed test tokens, a fresh migrated database. A route guard test fails if any route except `/health` lacks `require_user`.
+
 ## Notes for later blocks
 
 - Supabase ships pgvector 0.8.2 on Postgres 17; the local image has 0.8.7. Use only features Supabase has.
@@ -37,12 +46,17 @@ Last updated: 29 Nov 2026
 - B14 must check ownership before linking rows to another row: foreign keys do not check that the referenced row has the same owner (for example a session pointing at another user's project id).
 - The app schema is not exposed through Supabase's REST API, so the worker (B4 onwards) must reach the tables over a direct Postgres connection, not the Supabase client; the service role key is then needed only for Storage.
 - Supabase dashboard: never add the app schema to the API's exposed schemas. The browser uses Supabase only for Auth and Storage; all data goes through our API.
+- The API opens one connection per request (no pool). B14: consider a pool if latency matters.
+- B14: check that a yield dependency's commit happens before the response is sent, for routes that write.
+- B14: FastAPI's own 404, 405 and 422 responses still use `{"detail": ...}`, not `{"code", "message"}`.
+- B9: `search_path` for user requests is `app` only; pgvector's `<=>` operator lives in `extensions`, so retrieval must qualify it or add `extensions` to the path.
+- B18: the Supabase project must use asymmetric JWT signing keys (ES256 or RS256); if it starts on the legacy HS256 secret, use "Migrate JWT secret" in the dashboard. The database login role in `DATABASE_URL` must be allowed to `set role authenticated`.
 - ESLint 10.16.0 works with `eslint-config-next` 16.4.6, but three of its plugins (react, jsx-a11y, import) do not list ESLint 10 in their peer ranges yet, so pnpm prints a peer warning.
 
 ## Next
 
-B3 Auth.
+B4 Job queue.
 
 ## Next prompt
 
-Waiting for the user to paste the B3 prompt.
+Waiting for the user to paste the B4 prompt.

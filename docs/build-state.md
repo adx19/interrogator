@@ -10,7 +10,7 @@ Last updated: 29 Nov 2026
 | B2 Schema, migrations, RLS | Done; merged into `main` (CI green) |
 | B3 Auth | Done; merged into `main` (CI green) |
 | B4 Job queue | Done; merged into `main` (CI green) |
-| B5 Source fetch and safe extract | Done on `block/B5-fetch`; waiting for push, CI and merge |
+| B5 Source fetch and safe extract | Done; merged into `main` (CI green) |
 | B6 Secret scanner and filter | Next |
 
 ## B1: what is done

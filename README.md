@@ -20,9 +20,9 @@ pnpm -C web install --frozen-lockfile
 Start:
 
 ```bash
-docker compose up -d                         # Postgres with pgvector on 127.0.0.1:5433
-.venv/Scripts/uvicorn api.main:app --reload  # API on http://127.0.0.1:8000/health
-pnpm -C web dev                              # web on http://localhost:3000
+docker compose up -d                                     # Postgres with pgvector on 127.0.0.1:5433
+.venv/Scripts/uvicorn api.main:app --reload --port 8010  # API on http://127.0.0.1:8010/health
+pnpm -C web dev                                          # web on http://localhost:3000
 ```
 
 Stop the database with `docker compose down` (add `-v` to also delete its data).

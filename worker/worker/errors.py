@@ -13,6 +13,7 @@ DOWNLOAD_FAILED = "Couldn't download the project. Try again later."
 UNREADABLE = "This archive couldn't be read."
 INVALID_URL = "This isn't a valid GitHub repository URL."
 NO_SOURCE = "No Python, JavaScript or TypeScript files found."
+TOO_MANY_CHUNKS = "This project is too large: over 3,000 code sections."
 UNEXPECTED = "Something went wrong. Try again later."
 
 
@@ -25,6 +26,7 @@ PERMANENT = {
     INVALID_URL,
     UNREADABLE,
     NO_SOURCE,
+    TOO_MANY_CHUNKS,
 }
 
 

@@ -12,8 +12,15 @@ Last updated: 29 Nov 2026
 | B4 Job queue | Done; merged into `main` (CI green) |
 | B5 Source fetch and safe extract | Done; merged into `main` (CI green) |
 | B6 Secret scanner and filter | Done; merged into `main` (CI green) |
-| B7 Parser and chunker | Done on `block/B7-parse`; waiting for push, CI and merge |
+| B7 Parser and chunker | Done; merged into `main` (CI green) |
 | B8 Embed and store | Next |
+
+## Usage log
+
+Weekly usage % (from the user) and local time (IST) at the start and end of each block.
+
+- B1 to B7: started 13:45 at 35%, B7 done 18:16 at 43%.
+- B8: started 18:26 at 45%.
 
 ## B1: what is done
 

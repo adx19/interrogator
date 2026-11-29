@@ -14,7 +14,10 @@ import psycopg
 from psycopg.rows import TupleRow
 
 # Matches below this cosine similarity count as "no matching code" for a topic.
-MIN_TOPIC_SCORE = 0.5
+# Chosen from the real-model test (worker/tests/test_topics_real.py): bge-small's scores
+# are bunched together; code that truly fits a topic scored 0.57 to 0.70, while topics
+# with no such code in the project topped out at 0.48 to 0.55. 0.55 sits between them.
+MIN_TOPIC_SCORE = 0.55
 
 _COLUMNS = "c.id, c.file_path, c.symbol, c.kind, c.start_line, c.end_line, c.language, c.content"
 _NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.]{2,}")

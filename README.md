@@ -39,6 +39,8 @@ docker compose up -d
 
 It runs ruff (format and lint), mypy and pytest for `core/`, `api/`, `worker/` and `db/` (the `db/` tests use the local Postgres and `DATABASE_URL` from `.env`), then `pnpm -C web run check` (Prettier, ESLint, TypeScript, Vitest and a production build). GitHub Actions runs the same script on every push and pull request.
 
+The first run downloads the embedding model (BAAI/bge-small-en-v1.5, about 65 MB) into `.cache/models` inside the repo; later runs reuse it.
+
 ## Limits
 
 - The API runs on Render's free tier, which sleeps when idle: the first request after a pause can take about a minute.

@@ -13,14 +13,15 @@ Last updated: 29 Nov 2026
 | B5 Source fetch and safe extract | Done; merged into `main` (CI green) |
 | B6 Secret scanner and filter | Done; merged into `main` (CI green) |
 | B7 Parser and chunker | Done; merged into `main` (CI green) |
-| B8 Embed and store | Next |
+| B8 Embed and store | Done on `block/B8-embed`; waiting for push, CI and merge |
+| B9 Retrieval | Next |
 
 ## Usage log
 
 Weekly usage % (from the user) and local time (IST) at the start and end of each block.
 
 - B1 to B7: started 13:45 at 35%, B7 done 18:16 at 43%.
-- B8: started 18:26 at 45%.
+- B8: started 18:26 at 45%, done 18:58 at 47%.
 
 ## B1: what is done
 
@@ -89,6 +90,15 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - The ingest handler sets the project to `parsing`, then makes the chunks; the job completes there until B8 stores them.
 - Tests: worker 152 + 2 Linux-only (29 chunk tests: one fixture per language with exact chunk lists, class without bodies, CRLF, 450-line split, broken files, README headings, 3,000 and 3,001 chunks, redaction kept). Run over this repo's own code: 54 files, 298 chunks.
 
+## B8: what is done
+
+- `core/core/embed.py`: `get_embedder()` gives the process's one `FastEmbedder` (fastembed 0.9.1, `BAAI/bge-small-en-v1.5`, 384 dimensions, loaded once, about 1 s). `embed_passages(texts)` embeds passages in batches of 64. The model (fastembed's quantized ONNX build, about 65 MB) lives in the repo's gitignored `.cache/models`; `HF_HOME` points into `.cache/huggingface`; `HF_HUB_DISABLE_TELEMETRY=1`. Nothing is written outside the repo.
+- `worker/worker/store.py`: the text embedded per chunk is `path | symbol | kind` on one line, then the content (the stored content has no header). `store_chunks` embeds first (outside any transaction), then in one transaction deletes the project's chunks, inserts the new ones in batches of 64 and sets the project to `ready`. Any failure rolls back: no half-written chunks, project not ready, and the queue retries the job.
+- The ingest handler sets `embedding` before this stage. After the commit, a zip project's upload is deleted from Storage (`DELETE /storage/v1/object/uploads/<path>`, service key); a failed delete is logged as "upload delete failed" with the error type only and the job still succeeds.
+- CI caches `.cache/models` (key `model-bge-small-en-v1.5-fastembed-0.9.1`).
+- Speed on this PC (single process): 300 real chunks from this repo took about 61 s to embed and store (the store itself is under a second), so about 10 minutes for 3,000 chunks. Short texts are much faster (300 in 16 s).
+- Tests: core 43 (one runs the real model: 384 dimensions, a password question scores closer to password code than to a weather sentence), worker 159 + 2 Linux-only (7 store tests use a fake embedder: stored rows and vectors, re-run replaces, halfway failure leaves nothing then the retry succeeds, zip delete after success only, failed delete still succeeds).
+
 ## Notes for later blocks
 
 - Supabase ships pgvector 0.8.2 on Postgres 17; the local image has 0.8.7. Use only features Supabase has.
@@ -108,15 +118,17 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - After a successful B5 ingest the project stays `fetching`, because the later stages (B6 to B8) set the next statuses.
 - GitHub allows 60 unauthenticated API requests an hour (2 per ingest); an optional GITHUB_TOKEN raises it to 5,000 if needed.
 - `jobs.last_error` keeps the raw error type and first line (internal only, never shown to users).
-- B8: the chunks exist only in memory inside the ingest job; B8 embeds and stores them in the same job.
+- B9: bge needs the query instruction `Represent this sentence for searching relevant passages: ` in front of each search query (model card); passages get none. fastembed's `query_embed` does not add it for this model, so B9 must (`core.embed.QUERY_INSTRUCTION`).
+- B9 and B18: the API will load the same model (onnxruntime plus the model) on Render free (512 MB RAM); check memory there.
+- Faster embedding later, if needed: fastembed's `parallel` option uses several processes; on Windows it needs a real script entry point (it hung when run from stdin).
 - Not chunked as functions: components wrapped in a call (for example `memo(() => ...)` or `forwardRef(...)`); they still appear in the file summary only if they are a top-level function or class, so a wrapped component is missing there too.
 - Redaction is regex only (no entropy scoring). Look-alikes are left alone, but a secret in an unquoted or computed value (for example `token = base64(...)`) is not caught.
 - ESLint 10.16.0 works with `eslint-config-next` 16.4.6, but three of its plugins (react, jsx-a11y, import) do not list ESLint 10 in their peer ranges yet, so pnpm prints a peer warning.
 
 ## Next
 
-B8 Embed and store.
+B9 Retrieval.
 
 ## Next prompt
 
-Waiting for the user to paste the B8 prompt.
+Waiting for the user to paste the B9 prompt.

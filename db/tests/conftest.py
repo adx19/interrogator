@@ -48,18 +48,18 @@ def seed_user(conn: psycopg.Connection[TupleRow]) -> dict[str, Any]:
     user_id = uuid.uuid4()
     conn.execute("insert into auth.users (id) values (%s)", (user_id,))
     conn.execute(
-        "insert into profiles (id, display_name) values (%s, %s)",
+        "insert into app.profiles (id, display_name) values (%s, %s)",
         (user_id, "Test user"),
     )
     project_id = one(
         conn,
-        "insert into projects (owner_id, name, source_type, source_url, status)"
+        "insert into app.projects (owner_id, name, source_type, source_url, status)"
         " values (%s, 'demo', 'github', 'https://github.com/a/b', 'ready') returning id",
         (user_id,),
     )
     chunk_id = one(
         conn,
-        "insert into chunks (project_id, owner_id, file_path, symbol, kind, start_line,"
+        "insert into app.chunks (project_id, owner_id, file_path, symbol, kind, start_line,"
         " end_line, language, content, embedding)"
         " values (%s, %s, 'app.py', 'main', 'function', 1, 3, 'python',"
         " 'def main(): pass', %s) returning id",
@@ -67,7 +67,7 @@ def seed_user(conn: psycopg.Connection[TupleRow]) -> dict[str, Any]:
     )
     bugfix_task_id = one(
         conn,
-        "insert into bugfix_tasks (project_id, owner_id, level, file_path, symptom,"
+        "insert into app.bugfix_tasks (project_id, owner_id, level, file_path, symptom,"
         " buggy_code, original_code, expected_fix)"
         " values (%s, %s, 'junior', 'app.py', 'wrong total', 'a - b', 'a + b', '+')"
         " returning id",
@@ -75,26 +75,26 @@ def seed_user(conn: psycopg.Connection[TupleRow]) -> dict[str, Any]:
     )
     session_id = one(
         conn,
-        "insert into interview_sessions (owner_id, project_id, role, level, status,"
+        "insert into app.interview_sessions (owner_id, project_id, role, level, status,"
         " bugfix_task_id) values (%s, %s, 'backend', 'junior', 'active', %s) returning id",
         (user_id, project_id, bugfix_task_id),
     )
     question_id = one(
         conn,
-        "insert into questions (session_id, owner_id, position, kind, topic, text,"
+        "insert into app.questions (session_id, owner_id, position, kind, topic, text,"
         " cited_chunk_ids) values (%s, %s, 1, 'standard', 'design', 'Why?', %s)"
         " returning id",
         (session_id, user_id, [chunk_id]),
     )
     answer_id = one(
         conn,
-        "insert into answers (question_id, owner_id, text) values (%s, %s, 'Because.')"
+        "insert into app.answers (question_id, owner_id, text) values (%s, %s, 'Because.')"
         " returning id",
         (question_id, user_id),
     )
     evaluation_id = one(
         conn,
-        "insert into evaluations (answer_id, owner_id, scores, rationale, judge_model)"
+        "insert into app.evaluations (answer_id, owner_id, scores, rationale, judge_model)"
         " values (%s, %s, '{}', '{}', 'test') returning id",
         (answer_id, user_id),
     )

@@ -1,10 +1,13 @@
-create table profiles (
+-- All tables live in the private schema app, which Supabase's REST API does not expose.
+create schema if not exists app;
+
+create table app.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   display_name text not null,
   created_at timestamptz not null default now()
 );
 
-create table projects (
+create table app.projects (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users (id) on delete cascade,
   name text not null,
@@ -19,11 +22,11 @@ create table projects (
   created_at timestamptz not null default now()
 );
 
-create index projects_owner_created_idx on projects (owner_id, created_at desc);
+create index projects_owner_created_idx on app.projects (owner_id, created_at desc);
 
-create table chunks (
+create table app.chunks (
   id bigint generated always as identity primary key,
-  project_id uuid not null references projects (id) on delete cascade,
+  project_id uuid not null references app.projects (id) on delete cascade,
   owner_id uuid not null references auth.users (id) on delete cascade,
   file_path text not null,
   symbol text,
@@ -38,13 +41,13 @@ create table chunks (
   ) stored
 );
 
-create index chunks_embedding_idx on chunks using hnsw (embedding extensions.vector_cosine_ops);
-create index chunks_tsv_idx on chunks using gin (tsv);
-create index chunks_project_idx on chunks (project_id);
+create index chunks_embedding_idx on app.chunks using hnsw (embedding extensions.vector_cosine_ops);
+create index chunks_tsv_idx on app.chunks using gin (tsv);
+create index chunks_project_idx on app.chunks (project_id);
 
-create table bugfix_tasks (
+create table app.bugfix_tasks (
   id uuid primary key default gen_random_uuid(),
-  project_id uuid not null references projects (id) on delete cascade,
+  project_id uuid not null references app.projects (id) on delete cascade,
   owner_id uuid not null references auth.users (id) on delete cascade,
   level text not null check (level in ('intern', 'junior', 'mid', 'senior')),
   file_path text not null,
@@ -55,14 +58,14 @@ create table bugfix_tasks (
   unique (project_id, level)
 );
 
-create table interview_sessions (
+create table app.interview_sessions (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users (id) on delete cascade,
-  project_id uuid not null references projects (id) on delete cascade,
+  project_id uuid not null references app.projects (id) on delete cascade,
   role text not null check (role in ('backend', 'frontend', 'fullstack', 'devops')),
   level text not null check (level in ('intern', 'junior', 'mid', 'senior')),
   status text not null default 'active' check (status in ('active', 'completed', 'abandoned')),
-  bugfix_task_id uuid references bugfix_tasks (id) on delete set null,
+  bugfix_task_id uuid references app.bugfix_tasks (id) on delete set null,
   last_activity_at timestamptz not null default now(),
   verdict text check (verdict in ('pass', 'waitlist', 'fail')),
   verdict_reason text,
@@ -70,32 +73,32 @@ create table interview_sessions (
   completed_at timestamptz
 );
 
-create table questions (
+create table app.questions (
   id uuid primary key default gen_random_uuid(),
-  session_id uuid not null references interview_sessions (id) on delete cascade,
+  session_id uuid not null references app.interview_sessions (id) on delete cascade,
   owner_id uuid not null references auth.users (id) on delete cascade,
   position int not null,
-  parent_id uuid references questions (id) on delete cascade,
+  parent_id uuid references app.questions (id) on delete cascade,
   kind text not null check (kind in ('standard', 'follow_up', 'twist', 'bugfix')),
   topic text not null,
   text text not null,
   cited_chunk_ids bigint[] not null default '{}',
-  bugfix_task_id uuid references bugfix_tasks (id) on delete set null,
+  bugfix_task_id uuid references app.bugfix_tasks (id) on delete set null,
   created_at timestamptz not null default now(),
   unique (session_id, position)
 );
 
-create table answers (
+create table app.answers (
   id uuid primary key default gen_random_uuid(),
-  question_id uuid not null unique references questions (id) on delete cascade,
+  question_id uuid not null unique references app.questions (id) on delete cascade,
   owner_id uuid not null references auth.users (id) on delete cascade,
   text text not null check (char_length(text) <= 20000),
   submitted_at timestamptz not null default now()
 );
 
-create table evaluations (
+create table app.evaluations (
   id uuid primary key default gen_random_uuid(),
-  answer_id uuid not null unique references answers (id) on delete cascade,
+  answer_id uuid not null unique references app.answers (id) on delete cascade,
   owner_id uuid not null references auth.users (id) on delete cascade,
   scores jsonb not null,
   rationale jsonb not null,
@@ -104,7 +107,7 @@ create table evaluations (
   created_at timestamptz not null default now()
 );
 
-create table jobs (
+create table app.jobs (
   id bigint generated always as identity primary key,
   kind text not null,
   payload jsonb not null,
@@ -118,9 +121,9 @@ create table jobs (
   created_at timestamptz not null default now()
 );
 
-create index jobs_queued_run_after_idx on jobs (run_after) where status = 'queued';
+create index jobs_queued_run_after_idx on app.jobs (run_after) where status = 'queued';
 
-create table usage (
+create table app.usage (
   scope text not null,
   day date not null,
   calls int not null default 0,

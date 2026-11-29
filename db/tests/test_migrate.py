@@ -20,7 +20,7 @@ def test_migrations_apply_once_to_an_empty_database() -> None:
             recorded = [
                 row[0]
                 for row in conn.execute(
-                    "select filename from schema_migrations order by filename"
+                    "select filename from app.schema_migrations order by filename"
                 )
             ]
 

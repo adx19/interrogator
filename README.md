@@ -66,6 +66,8 @@ It runs ruff (format and lint), mypy and pytest for `core/`, `api/`, `worker/` a
 
 Pushing `main` deploys `web/` to Vercel and `api/` to Render once both are connected to the repo. Secrets go in each host's environment settings, never in the repo; `.env.example` lists the names.
 
+Supabase dashboard: never add the app schema to the API's exposed schemas. The browser uses Supabase only for Auth and Storage; all data goes through our API.
+
 ### What to check after
 
 - `./check.sh` passes and CI is green on GitHub.

@@ -1,4 +1,4 @@
-"""Applies db/migrations/*.sql in order and records each file in schema_migrations.
+"""Applies db/migrations/*.sql in order and records each file in app.schema_migrations.
 
 Run: python -m db.migrate [--local]   (--local first applies db/local/auth_shim.sql)
 """
@@ -22,13 +22,14 @@ def apply_local_shim(url: str) -> None:
 def apply_migrations(url: str) -> list[str]:
     applied: list[str] = []
     with psycopg.connect(url, autocommit=True) as conn:
+        conn.execute("create schema if not exists app")
         conn.execute(
-            "create table if not exists schema_migrations ("
+            "create table if not exists app.schema_migrations ("
             "filename text primary key, applied_at timestamptz not null default now())"
         )
-        conn.execute("alter table schema_migrations enable row level security")
+        conn.execute("alter table app.schema_migrations enable row level security")
         done = {
-            row[0] for row in conn.execute("select filename from schema_migrations")
+            row[0] for row in conn.execute("select filename from app.schema_migrations")
         }
         for path in sorted(MIGRATIONS.glob("*.sql")):
             if path.name in done:
@@ -36,7 +37,8 @@ def apply_migrations(url: str) -> list[str]:
             with conn.transaction():
                 conn.execute(path.read_text(encoding="utf-8"))
                 conn.execute(
-                    "insert into schema_migrations (filename) values (%s)", (path.name,)
+                    "insert into app.schema_migrations (filename) values (%s)",
+                    (path.name,),
                 )
             applied.append(path.name)
     return applied

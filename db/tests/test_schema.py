@@ -20,7 +20,7 @@ def test_vector_query_uses_hnsw_index(db_url: str) -> None:
         plan = "\n".join(
             row[0]
             for row in conn.execute(
-                "explain select id from chunks order by embedding <=> %s::vector limit 5",
+                "explain select id from app.chunks order by embedding <=> %s::vector limit 5",
                 (vector(0.2),),
             )
         )
@@ -39,12 +39,12 @@ def test_deleting_a_user_deletes_all_their_rows(db_url: str) -> None:
         for user, expected in ((doomed, 0), (kept, 1)):
             for table in OWNED_TABLES:
                 row = conn.execute(
-                    f"select count(*) from {table} where owner_id = %s",
+                    f"select count(*) from app.{table} where owner_id = %s",
                     (user["user_id"],),
                 ).fetchone()
                 assert row == (expected,), table
             row = conn.execute(
-                "select count(*) from profiles where id = %s", (user["user_id"],)
+                "select count(*) from app.profiles where id = %s", (user["user_id"],)
             ).fetchone()
             assert row == (expected,), "profiles"
 
@@ -69,20 +69,29 @@ def test_invalid_values_are_rejected(
 ) -> None:
     with psycopg.connect(db_url) as conn:
         seed_user(conn)
-        conn.execute("insert into jobs (kind, payload) values ('ingest', '{}')")
+        conn.execute("insert into app.jobs (kind, payload) values ('ingest', '{}')")
         conn.commit()
 
         with pytest.raises(psycopg.errors.CheckViolation):
-            conn.execute(f"update {table} set {column} = %s", (value,))
+            conn.execute(f"update app.{table} set {column} = %s", (value,))
 
 
 def test_answer_length_limit(db_url: str) -> None:
     with psycopg.connect(db_url) as conn:
         user = seed_user(conn)
-        update = "update answers set text = %s where id = %s"
+        update = "update app.answers set text = %s where id = %s"
 
         conn.execute(update, ("x" * 20000, user["answer_id"]))
         conn.commit()
 
         with pytest.raises(psycopg.errors.CheckViolation):
             conn.execute(update, ("x" * 20001, user["answer_id"]))
+
+
+def test_public_schema_has_no_tables(db_url: str) -> None:
+    with psycopg.connect(db_url) as conn:
+        rows = conn.execute(
+            "select tablename from pg_tables where schemaname = 'public'"
+        ).fetchall()
+
+    assert rows == []

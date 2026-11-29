@@ -10,7 +10,8 @@ Last updated: 29 Nov 2026
 | B2 Schema, migrations, RLS | Done; merged into `main` (CI green) |
 | B3 Auth | Done; merged into `main` (CI green) |
 | B4 Job queue | Done; merged into `main` (CI green) |
-| B5 Source fetch and safe extract | Next |
+| B5 Source fetch and safe extract | Done on `block/B5-fetch`; waiting for push, CI and merge |
+| B6 Secret scanner and filter | Next |
 
 ## B1: what is done
 
@@ -46,6 +47,16 @@ Last updated: 29 Nov 2026
 - `worker/worker/main.py`, run with `python -m worker`: each pass reclaims, claims one job, runs the handler for its kind, then completes or fails it; it waits 3 s when idle. `HANDLERS` is empty in B4. An unknown kind fails at once (no retries) with "no handler". Ctrl+C or SIGTERM stops claiming and exits after the current job.
 - Tests: db 46 (4 for enqueue), core 7 (claim, skip locked, future job, complete, reclaim), worker 6 plus 2 signal tests that run on Linux only (skipped on Windows, where SIGTERM is a hard kill).
 
+## B5: what is done
+
+- Test helper `db.testing` (`fresh_database`, `migrated_database`) shared by the db, api, core and worker tests.
+- `core/core/github.py`: `parse_github_url` accepts only `https://github.com/<owner>/<repo>` with an optional trailing `.git` or `/` (owner: letters, digits, single inner hyphens, at most 39; repo: letters, digits, `.`, `_`, `-`, at most 100, not `.`, `..` or ending in `.git`). The API reuses it in B14.
+- `worker/worker/fetch.py` (standard library `urllib`, redirects never followed, 30 s timeout): `latest_sha` reads the default branch and its latest commit from the GitHub API and checks it is 40 hex characters; `download_github` streams `codeload.github.com/<owner>/<repo>/tar.gz/<sha>`; `download_upload` streams `<SUPABASE_URL>/storage/v1/object/uploads/<storage_path>` with the service key in `apikey` and `Authorization: Bearer` (the same headers Supabase's own client sends). Downloads stop past 50 MB.
+- `worker/worker/extract.py`: tar.gz and zip under the same rules: no absolute or drive paths, no `..`, no `:` in names (Windows data streams), no links, devices or FIFOs; tarfile's `data_filter` plus own checks; real bytes counted while writing (stop past 50 MB); stop past 2,000 files; a single top folder is stripped (GitHub's, or a zipped folder); file modes from the archive are never applied.
+- `worker/worker/ingest.py`, registered as kind `ingest`: sets the project to `fetching`, stores `commit_sha` for GitHub projects, fetches and extracts into a fresh temp folder that is always deleted. On the final attempt it sets the project to `failed` with the user-safe message (anything that is not one of ours becomes "Something went wrong. Try again later.").
+- User messages live in `worker/worker/errors.py`. Limits: 50 MB = 50 x 1024 x 1024 bytes; 2,000 files (directories don't count).
+- Tests: core 42 (35 URL), worker 53 + 2 Linux-only (25 extract, 15 fetch, 7 ingest). A real run against the public repo octocat/Hello-World fetched, extracted and stripped the top folder.
+
 ## Notes for later blocks
 
 - Supabase ships pgvector 0.8.2 on Postgres 17; the local image has 0.8.7. Use only features Supabase has.
@@ -61,13 +72,17 @@ Last updated: 29 Nov 2026
 - B9: `search_path` for user requests is `app` only; pgvector's `<=>` operator lives in `extensions`, so retrieval must qualify it or add `extensions` to the path.
 - B18: the Supabase project must use asymmetric JWT signing keys (ES256 or RS256); if it starts on the legacy HS256 secret, use "Migrate JWT secret" in the dashboard. The database login role in `DATABASE_URL` must be allowed to `set role authenticated`.
 - The worker keeps one database connection for its whole run; if the connection drops it exits with an error. B18 (Docker): restart it automatically (for example `restart: unless-stopped`).
-- The test fixture that creates a fresh migrated database is copied in `api/`, `core/` and `worker/` tests (and `db/` has its own). Moving one copy into the `db` package would remove the duplication; this changes B2's module, so it needs the user's OK.
+- B8: delete the zip upload from Storage only once the whole ingest succeeds (B5 never deletes it).
+- After a successful B5 ingest the project stays `fetching`, because the later stages (B6 to B8) set the next statuses.
+- Errors that retrying can't fix (not found, too large, unsafe) are still retried 3 times, as the worker does for every error. Failing them at once would need a small change in the B4 worker loop (user's OK needed).
+- The GitHub API allows 60 unauthenticated requests per hour per IP (2 per ingest). If that becomes a limit, add an optional token.
+- `jobs.last_error` keeps the raw error type and first line (internal only, never shown to users).
 - ESLint 10.16.0 works with `eslint-config-next` 16.4.6, but three of its plugins (react, jsx-a11y, import) do not list ESLint 10 in their peer ranges yet, so pnpm prints a peer warning.
 
 ## Next
 
-B5 Source fetch and safe extract.
+B6 Secret scanner and filter.
 
 ## Next prompt
 
-Waiting for the user to paste the B5 prompt.
+Waiting for the user to paste the B6 prompt.

@@ -1,4 +1,5 @@
 import io
+import logging
 import tarfile
 import tempfile
 import uuid
@@ -15,6 +16,7 @@ from psycopg.rows import TupleRow
 from worker import extract, fetch
 from worker.errors import (
     INVALID_URL,
+    NO_SOURCE,
     NOT_FOUND,
     UNEXPECTED,
     UNREADABLE,
@@ -113,6 +115,18 @@ def project(
     return tuple(row)
 
 
+def counts(
+    conn: psycopg.Connection[TupleRow], project_id: uuid.UUID
+) -> tuple[int, ...]:
+    row = conn.execute(
+        "select files_kept, files_skipped, secret_files_skipped, secrets_redacted"
+        " from app.projects where id = %s",
+        (project_id,),
+    ).fetchone()
+    assert row is not None
+    return tuple(row)
+
+
 def job_for(project_id: uuid.UUID, attempts: int = 1) -> Job:
     return Job(0, "ingest", {"project_id": str(project_id)}, attempts, 3)
 
@@ -124,11 +138,22 @@ def test_github_project_is_fetched_and_extracted(
     temp_root: Path,
 ) -> None:
     project_id = add_project(conn)
-    web(github_routes(tarball({"octo-hello-0123/README.md": b"# hi"})))
+    web(
+        github_routes(
+            tarball(
+                {
+                    "octo-hello-0123/README.md": b"# hi",
+                    "octo-hello-0123/app.py": b"print('hi')",
+                    "octo-hello-0123/node_modules/x.js": b"x",
+                }
+            )
+        )
+    )
 
     ingest(job_for(project_id))
 
     assert project(conn, project_id) == ("fetching", None, SHA)
+    assert counts(conn, project_id) == (2, 1, 0, 0)
     assert list(temp_root.iterdir()) == []
 
 
@@ -298,3 +323,62 @@ def test_network_error_still_retries(
     assert (row["status"], row["attempts"]) == ("queued", 1)
     assert 28 <= row["delay"] <= 30
     assert project(conn, project_id)[:2] == ("fetching", None)
+
+
+@pytest.mark.usefixtures("env")
+def test_secrets_never_reach_the_database_or_logs(
+    conn: psycopg.Connection[TupleRow],
+    web: Callable[[dict[str, Route]], FakeWeb],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    in_code = "hunter2-" + "in-code"
+    in_env_file = "env-" + "file-secret"
+    project_id = add_project(conn)
+    web(
+        github_routes(
+            tarball(
+                {
+                    "repo/settings.py": f"DEBUG = 1\npassword = '{in_code}'\n".encode(),
+                    "repo/.env": f"API_KEY={in_env_file}\n".encode(),
+                    "repo/README.md": b"# demo",
+                }
+            )
+        )
+    )
+    job_id = add_job(conn, payload=f'{{"project_id": "{project_id}"}}')
+
+    with caplog.at_level(logging.DEBUG):
+        run_once(conn, "worker-1", HANDLERS)
+
+    assert job_row(conn, job_id)["status"] == "done"
+    assert counts(conn, project_id) == (2, 0, 1, 1)
+    stored = conn.execute(
+        "select (select row_to_json(p)::text from app.projects p where p.id = %s)"
+        " || (select string_agg(row_to_json(j)::text, '') from app.jobs j)",
+        (project_id,),
+    ).fetchone()
+    assert stored is not None
+    for secret in (in_code, in_env_file):
+        assert secret not in stored[0]
+        assert secret not in caplog.text
+
+
+@pytest.mark.usefixtures("env")
+def test_project_without_code_fails_permanently(
+    conn: psycopg.Connection[TupleRow],
+    web: Callable[[dict[str, Route]], FakeWeb],
+    temp_root: Path,
+) -> None:
+    project_id = add_project(conn)
+    web(github_routes(tarball({"repo/README.md": b"# docs", "repo/notes.txt": b"x"})))
+    job_id = add_job(conn, payload=f'{{"project_id": "{project_id}"}}')
+
+    run_once(conn, "worker-1", HANDLERS)
+
+    assert project(conn, project_id)[:2] == ("failed", NO_SOURCE)
+    assert counts(conn, project_id) == (1, 1, 0, 0)
+    assert (job_row(conn, job_id)["status"], job_row(conn, job_id)["attempts"]) == (
+        "failed",
+        1,
+    )
+    assert list(temp_root.iterdir()) == []

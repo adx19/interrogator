@@ -12,11 +12,20 @@ UNSAFE = "This archive contains unsafe paths and was rejected."
 DOWNLOAD_FAILED = "Couldn't download the project. Try again later."
 UNREADABLE = "This archive couldn't be read."
 INVALID_URL = "This isn't a valid GitHub repository URL."
+NO_SOURCE = "No Python, JavaScript or TypeScript files found."
 UNEXPECTED = "Something went wrong. Try again later."
 
 
 # Failures retrying can't fix: the job fails at once instead of trying 3 times.
-PERMANENT = {NOT_FOUND, TOO_LARGE, TOO_MANY_FILES, UNSAFE, INVALID_URL, UNREADABLE}
+PERMANENT = {
+    NOT_FOUND,
+    TOO_LARGE,
+    TOO_MANY_FILES,
+    UNSAFE,
+    INVALID_URL,
+    UNREADABLE,
+    NO_SOURCE,
+}
 
 
 class IngestError(Exception):

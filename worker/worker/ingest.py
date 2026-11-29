@@ -1,7 +1,8 @@
-"""The "ingest" job: fetch a project's source and extract it safely into a temp folder.
+"""The "ingest" job: fetch a project's source, extract it safely into a temp folder,
+then keep only the files later stages need, with secrets redacted.
 
-Later blocks add stages after extract (secret filter, parse, chunk, embed); for now the
-job completes once the source is extracted. The temp folder is always deleted.
+Later blocks add stages that read the kept files (parse, chunk, embed); for now the job
+completes once the files are selected. The temp folder is always deleted.
 """
 
 import os
@@ -13,8 +14,14 @@ from core.github import parse_github_url
 from core.queue import Job, PermanentError
 from psycopg.rows import TupleRow
 
-from worker import extract, fetch
-from worker.errors import INVALID_URL, UNEXPECTED, IngestError, ingest_error
+from worker import extract, fetch, files
+from worker.errors import (
+    INVALID_URL,
+    NO_SOURCE,
+    UNEXPECTED,
+    IngestError,
+    ingest_error,
+)
 
 
 def ingest(job: Job) -> None:
@@ -35,7 +42,7 @@ def ingest(job: Job) -> None:
         )
         try:
             with tempfile.TemporaryDirectory(prefix="interrogator-") as folder:
-                _fetch_and_extract(
+                root = _fetch_and_extract(
                     conn,
                     project_id,
                     source_type,
@@ -43,6 +50,21 @@ def ingest(job: Job) -> None:
                     storage_path,
                     Path(folder),
                 )
+                # Later stages read only this list, never the folder.
+                selection = files.select_files(root)
+            conn.execute(
+                "update app.projects set files_kept = %s, files_skipped = %s,"
+                " secret_files_skipped = %s, secrets_redacted = %s where id = %s",
+                (
+                    selection.files_kept,
+                    selection.files_skipped,
+                    selection.secret_files_skipped,
+                    selection.secrets_redacted,
+                    project_id,
+                ),
+            )
+            if not selection.has_code:
+                raise ingest_error(NO_SOURCE)
         except Exception as error:
             if job.attempts >= job.max_attempts or isinstance(error, PermanentError):
                 # Only messages written for users reach the project; anything else is

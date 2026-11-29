@@ -6,13 +6,27 @@ build-backend = "setuptools.build_meta"
 name = "interrogator-api"
 version = "0.1.0"
 requires-python = "==3.12.*"
-dependencies = ["interrogator-core==0.1.0", "fastapi==0.165.0", "uvicorn==0.55.0"]
+dependencies = [
+    "interrogator-core==0.1.0",
+    "fastapi==0.165.0",
+    "uvicorn==0.55.0",
+    "PyJWT[crypto]==2.15.1",
+    "psycopg[binary]==3.3.9",
+]
 
 [project.optional-dependencies]
-dev = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1", "httpx2==2.16.2"]
+dev = [
+    "pytest==9.2.0",
+    "ruff==0.17.6",
+    "mypy==2.4.1",
+    "httpx2==2.16.2",
+    "interrogator-db==0.1.0",
+]
 
 [tool.setuptools]
 packages = ["api"]
 
 [tool.mypy]
 strict = true
+# setuptools editable installs use an import hook mypy can't follow; point it at db/.
+mypy_path = "../db"

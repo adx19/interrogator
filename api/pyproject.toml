@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "interrogator-api"
+version = "0.1.0"
+requires-python = "==3.12.*"
+dependencies = ["interrogator-core==0.1.0", "fastapi==0.165.0", "uvicorn==0.55.0"]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1", "httpx==0.29.0"]
+
+[tool.setuptools]
+packages = ["api"]
+
+[tool.mypy]
+strict = true

@@ -16,7 +16,7 @@ import tree_sitter_typescript
 from tree_sitter import Language, Node, Parser
 
 from worker.errors import TOO_MANY_CHUNKS, ingest_error
-from worker.files import SourceFile
+from worker.files import CONFIG_LANGUAGES, SourceFile
 
 MAX_CHUNKS = 3000
 MAX_CHUNK_LINES = 200
@@ -374,6 +374,8 @@ def _readme_chunks(file: SourceFile, source: _Source) -> list[Chunk]:
 
 def chunk_file(file: SourceFile) -> list[Chunk]:
     source = _Source(file.text)
+    if file.language in CONFIG_LANGUAGES:
+        return _chunks(file, None, "config", source.take(1, len(source.lines)))
     grammar = _grammar(file)
     if grammar is None:
         return _readme_chunks(file, source)

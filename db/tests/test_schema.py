@@ -107,3 +107,11 @@ def test_project_file_counts_default_to_zero(db_url: str) -> None:
         ).fetchone()
 
     assert row == (0, 0, 0, 0)
+
+
+def test_config_chunks_are_allowed(db_url: str) -> None:
+    with psycopg.connect(db_url) as conn:
+        user = seed_user(conn)
+        conn.execute(
+            "update app.chunks set kind = 'config' where id = %s", (user["chunk_id"],)
+        )

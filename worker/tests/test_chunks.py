@@ -452,3 +452,24 @@ def test_redacted_text_stays_redacted_in_every_chunk(tmp_path: Path) -> None:
     assert all(secret not in c.content for c in chunks)
     connect = next(c for c in chunks if c.symbol == "connect")
     assert REDACTED in connect.content
+
+
+def test_config_file_is_one_config_chunk() -> None:
+    text = "FROM python:3.12-slim\nCOPY . /app\nCMD python -m app\n"
+
+    chunks = chunk_file(SourceFile("Dockerfile", "dockerfile", text))
+
+    assert outline(chunks) == [(None, "config", 1, 3)]
+    assert chunks[0].content == text.rstrip("\n")
+
+
+def test_long_config_file_is_split_into_parts() -> None:
+    text = "".join(f"key{i}: {i}\n" for i in range(450))
+
+    chunks = chunk_file(SourceFile(".github/workflows/ci.yml", "yaml", text))
+
+    assert outline(chunks) == [
+        (None, "config", 1, 200),
+        (None, "config", 201, 400),
+        (None, "config", 401, 450),
+    ]

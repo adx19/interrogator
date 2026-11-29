@@ -143,3 +143,44 @@ def test_env_templates_are_ordinary_skips_and_never_read(
     assert (selection.files_kept, selection.files_skipped) == (1, 3)
     assert selection.secret_files_skipped == 1
     assert read == ["app.py"]
+
+
+CONFIG_FILES = {
+    "Dockerfile": "dockerfile",
+    "api/Dockerfile.dev": "dockerfile",
+    "docker-compose.yml": "yaml",
+    "deploy/docker-compose.prod.yaml": "yaml",
+    "compose.yaml": "yaml",
+    ".github/workflows/ci.yml": "yaml",
+    "package.json": "json",
+    "pyproject.toml": "toml",
+}
+
+
+def test_config_files_are_kept_and_redacted(tmp_path: Path) -> None:
+    secret = "db-" + "pass-value"
+    for name in CONFIG_FILES:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"name: demo")
+    (tmp_path / "docker-compose.yml").write_bytes(f'password: "{secret}"'.encode())
+    (tmp_path / ".github" / "notes.yml").write_bytes(b"not a workflow")
+    (tmp_path / "config.yml").write_bytes(b"not kept")
+    (tmp_path / ".env").write_bytes(b"NEVER=read")
+    (tmp_path / "app.py").write_bytes(b"x = 1")
+
+    selection = select_files(tmp_path)
+    by_path = {f.path: f for f in selection.files}
+
+    assert {p: by_path[p].language for p in CONFIG_FILES} == CONFIG_FILES
+    assert secret not in by_path["docker-compose.yml"].text
+    assert REDACTED in by_path["docker-compose.yml"].text
+    assert (selection.files_kept, selection.files_skipped) == (9, 2)
+    assert selection.secret_files_skipped == 1
+
+
+def test_config_only_project_has_no_code(tmp_path: Path) -> None:
+    (tmp_path / "Dockerfile").write_bytes(b"FROM python:3.12")
+    (tmp_path / "package.json").write_bytes(b"{}")
+
+    assert not select_files(tmp_path).has_code

@@ -19,6 +19,7 @@ LANGUAGES = {
     ".tsx": "typescript",
 }
 README_NAMES = {"readme": "text", "readme.md": "markdown"}
+CONFIG_LANGUAGES = {"dockerfile", "yaml", "json", "toml"}
 SKIPPED_FOLDERS = {
     ".git",
     "node_modules",
@@ -87,7 +88,22 @@ def _language(relative: Path) -> str | None:
         return README_NAMES[name]
     if name in LOCK_FILES or name.endswith(".min.js"):
         return None
-    return LANGUAGES.get(relative.suffix.lower())
+    return LANGUAGES.get(relative.suffix.lower()) or _config_language(relative, name)
+
+
+def _config_language(relative: Path, name: str) -> str | None:
+    """Config files kept for the DevOps role, each stored as one "config" chunk."""
+    if name == "dockerfile" or name.startswith("dockerfile."):
+        return "dockerfile"
+    if name in ("package.json", "pyproject.toml"):
+        return "json" if name.endswith(".json") else "toml"
+    yaml = relative.suffix.lower() in (".yml", ".yaml")
+    if yaml and (name.startswith(("docker-compose", "compose"))):
+        return "yaml"
+    parents = [part.lower() for part in relative.parts[:-1]]
+    if yaml and parents[-2:] == [".github", "workflows"]:
+        return "yaml"
+    return None
 
 
 def _read_text(path: Path) -> str | None:

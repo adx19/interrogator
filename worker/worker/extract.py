@@ -1,0 +1,123 @@
+"""Safe extraction of tar.gz and zip archives into an empty folder.
+
+Same rules for both: no absolute paths, no ".." segments, no links or device files,
+at most MAX_FILES files and MAX_BYTES real bytes, counted while writing. File contents
+are only written, never run, and no file modes from the archive are applied.
+"""
+
+import re
+import stat
+import tarfile
+import zipfile
+import zlib
+from pathlib import Path
+from typing import IO
+
+from worker.errors import (
+    MAX_BYTES,
+    MAX_FILES,
+    TOO_LARGE,
+    TOO_MANY_FILES,
+    UNREADABLE,
+    UNSAFE,
+    IngestError,
+)
+
+CHUNK = 64 * 1024
+_DRIVE = re.compile(r"[A-Za-z]:")
+
+
+class _Writer:
+    """Writes archive entries under one folder and enforces the limits."""
+
+    def __init__(self, dest: Path) -> None:
+        dest.mkdir(parents=True, exist_ok=True)
+        self.dest = dest.resolve()
+        self.files = 0
+        self.bytes = 0
+
+    def target(self, name: str) -> Path | None:
+        """The path for an entry name, or None for an empty name such as "./"."""
+        name = name.replace("\\", "/")
+        if name.startswith("/") or _DRIVE.match(name) or "\x00" in name:
+            raise IngestError(UNSAFE)
+        parts = [part for part in name.split("/") if part not in ("", ".")]
+        # ":" would write an alternate data stream on Windows.
+        if any(part == ".." or ":" in part for part in parts):
+            raise IngestError(UNSAFE)
+        if not parts:
+            return None
+        path = self.dest.joinpath(*parts)
+        if not path.resolve().is_relative_to(self.dest):
+            raise IngestError(UNSAFE)
+        return path
+
+    def directory(self, name: str) -> None:
+        path = self.target(name)
+        if path is not None:
+            path.mkdir(parents=True, exist_ok=True)
+
+    def file(self, name: str, source: IO[bytes]) -> None:
+        path = self.target(name)
+        if path is None:
+            return
+        self.files += 1
+        if self.files > MAX_FILES:
+            raise IngestError(TOO_MANY_FILES)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("wb") as out:
+            while chunk := source.read(CHUNK):
+                self.bytes += len(chunk)
+                if self.bytes > MAX_BYTES:
+                    raise IngestError(TOO_LARGE)
+                out.write(chunk)
+
+    def root(self) -> Path:
+        """The source root: the single top folder if that is all there is (GitHub's)."""
+        entries = list(self.dest.iterdir())
+        if len(entries) == 1 and entries[0].is_dir():
+            return entries[0]
+        return self.dest
+
+
+def extract_tar(archive: Path, dest: Path) -> Path:
+    writer = _Writer(dest)
+    try:
+        with tarfile.open(archive, "r:gz") as tar:
+            for member in tar:
+                if not (member.isfile() or member.isdir()):
+                    raise IngestError(UNSAFE)
+                try:
+                    tarfile.data_filter(member, str(writer.dest))
+                except tarfile.FilterError:
+                    raise IngestError(UNSAFE) from None
+                if member.isdir():
+                    writer.directory(member.name)
+                    continue
+                source = tar.extractfile(member)
+                if source is None:
+                    raise IngestError(UNREADABLE)
+                with source:
+                    writer.file(member.name, source)
+    except (tarfile.TarError, EOFError, zlib.error, OSError):
+        raise IngestError(UNREADABLE) from None
+    return writer.root()
+
+
+def extract_zip(archive: Path, dest: Path) -> Path:
+    writer = _Writer(dest)
+    try:
+        with zipfile.ZipFile(archive) as zf:
+            for info in zf.infolist():
+                # Unix file type bits, when the zip was made on a Unix system.
+                mode = info.external_attr >> 16
+                if stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR):
+                    raise IngestError(UNSAFE)
+                if info.is_dir():
+                    writer.directory(info.filename)
+                    continue
+                with zf.open(info) as source:
+                    writer.file(info.filename, source)
+    except (zipfile.BadZipFile, RuntimeError, EOFError, zlib.error, OSError):
+        raise IngestError(UNREADABLE) from None
+    return writer.root()

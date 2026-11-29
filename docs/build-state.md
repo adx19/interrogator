@@ -12,7 +12,8 @@ Last updated: 29 Nov 2026
 | B4 Job queue | Done; merged into `main` (CI green) |
 | B5 Source fetch and safe extract | Done; merged into `main` (CI green) |
 | B6 Secret scanner and filter | Done; merged into `main` (CI green) |
-| B7 Parser and chunker | Next |
+| B7 Parser and chunker | Done on `block/B7-parse`; waiting for push, CI and merge |
+| B8 Embed and store | Next |
 
 ## B1: what is done
 
@@ -66,6 +67,21 @@ Last updated: 29 Nov 2026
 - The ingest handler runs the filter inside the temp folder, stores the counts, and fails permanently with "No Python, JavaScript or TypeScript files found." when no code file is kept (a README alone is not enough). Later stages get `selection.files` in memory.
 - Tests: worker 121 + 2 Linux-only (55 redaction, 5 filter, 15 ingest), db 47. An end-to-end test checks that neither a redacted secret nor a `.env` value appears in the project row, the job rows or the logs.
 
+## B7: what is done
+
+- Worker dependencies: tree-sitter 0.27.0 with the official grammars tree-sitter-python 0.25.0, tree-sitter-javascript 0.25.0 (JSX included) and tree-sitter-typescript 0.23.2 (TypeScript and TSX), binary wheels on Windows and Linux.
+- `worker/worker/chunks.py`: `chunk_files(files)` returns `Chunk`s (file_path, symbol, kind, start_line, end_line, language, content), 1-based and inclusive:
+  - function: top-level Python `def` and `async def` (decorators included); JS/TS function declarations, exported functions, `export default` functions, and arrow or function expressions assigned at top level with const, let or var.
+  - class: the class with its method bodies left out (header, decorators, fields and method signatures stay). Its line range covers the whole class.
+  - method: each method (and each class field holding an arrow or function expression), symbol `Class.method`.
+  - Nested functions stay inside their parent.
+  - file_summary: one per source file: path, language, imports (Python imports; JS/TS imports and top-level `require`), and top-level symbol names (functions, classes, and TS interfaces, types and enums).
+  - readme: split before each Markdown heading outside code fences; blank parts dropped; trailing blank lines trimmed.
+- A chunk over 200 lines becomes parts of up to 200 lines, symbol " (part n)". CRLF files give the same line numbers and LF content. A file that doesn't parse keeps what tree-sitter recovers (it looks one level into error nodes) and always gets its summary.
+- More than 3,000 chunks fails permanently with "This project is too large: over 3,000 code sections."
+- The ingest handler sets the project to `parsing`, then makes the chunks; the job completes there until B8 stores them.
+- Tests: worker 152 + 2 Linux-only (29 chunk tests: one fixture per language with exact chunk lists, class without bodies, CRLF, 450-line split, broken files, README headings, 3,000 and 3,001 chunks, redaction kept). Run over this repo's own code: 54 files, 298 chunks.
+
 ## Notes for later blocks
 
 - Supabase ships pgvector 0.8.2 on Postgres 17; the local image has 0.8.7. Use only features Supabase has.
@@ -85,15 +101,15 @@ Last updated: 29 Nov 2026
 - After a successful B5 ingest the project stays `fetching`, because the later stages (B6 to B8) set the next statuses.
 - GitHub allows 60 unauthenticated API requests an hour (2 per ingest); an optional GITHUB_TOKEN raises it to 5,000 if needed.
 - `jobs.last_error` keeps the raw error type and first line (internal only, never shown to users).
-- B7: `SourceFile.text` keeps the file's own line endings (CRLF stays CRLF); B7's parser must cope with both.
-- B7 onwards: the kept files exist only in memory inside one ingest job; the stage that needs them must run in the same job (or B8 must store them).
+- B8: the chunks exist only in memory inside the ingest job; B8 embeds and stores them in the same job.
+- Not chunked as functions: components wrapped in a call (for example `memo(() => ...)` or `forwardRef(...)`); they still appear in the file summary only if they are a top-level function or class, so a wrapped component is missing there too.
 - Redaction is regex only (no entropy scoring). Look-alikes are left alone, but a secret in an unquoted or computed value (for example `token = base64(...)`) is not caught.
 - ESLint 10.16.0 works with `eslint-config-next` 16.4.6, but three of its plugins (react, jsx-a11y, import) do not list ESLint 10 in their peer ranges yet, so pnpm prints a peer warning.
 
 ## Next
 
-B7 Parser and chunker.
+B8 Embed and store.
 
 ## Next prompt
 
-Waiting for the user to paste the B7 prompt.
+Waiting for the user to paste the B8 prompt.

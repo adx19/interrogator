@@ -1,33 +1,17 @@
-import os
-import uuid
 from collections.abc import Iterator
 from typing import Any
 
 import psycopg
 import pytest
-from db.migrate import apply_local_shim, apply_migrations
-from psycopg import sql
-from psycopg.conninfo import make_conninfo
+from db.testing import migrated_database
 from psycopg.rows import TupleRow
 
 
 @pytest.fixture(scope="session")
 def database_url() -> Iterator[str]:
     """A fresh migrated database for the core tests, dropped afterwards."""
-    admin_url = os.environ["DATABASE_URL"]
-    name = f"test_{uuid.uuid4().hex}"
-    with psycopg.connect(admin_url, autocommit=True) as conn:
-        conn.execute(sql.SQL("create database {}").format(sql.Identifier(name)))
-    url = make_conninfo(admin_url, dbname=name)
-    try:
-        apply_local_shim(url)
-        apply_migrations(url)
+    with migrated_database() as url:
         yield url
-    finally:
-        with psycopg.connect(admin_url, autocommit=True) as conn:
-            conn.execute(
-                sql.SQL("drop database {} with (force)").format(sql.Identifier(name))
-            )
 
 
 @pytest.fixture

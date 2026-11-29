@@ -1,9 +1,9 @@
 from pathlib import Path
 
 import psycopg
-from conftest import fresh_database
 
 from db.migrate import apply_local_shim, apply_migrations
+from db.testing import fresh_database
 
 MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
 

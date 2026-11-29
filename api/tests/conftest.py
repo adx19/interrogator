@@ -1,4 +1,3 @@
-import os
 import time
 import uuid
 from collections.abc import Iterator
@@ -8,11 +7,9 @@ import jwt
 import psycopg
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
-from db.migrate import apply_local_shim, apply_migrations
+from db.testing import migrated_database
 from fastapi.testclient import TestClient
 from jwt.algorithms import ECAlgorithm
-from psycopg import sql
-from psycopg.conninfo import make_conninfo
 
 from api.auth import get_jwks_client
 from api.main import app
@@ -57,20 +54,8 @@ def make_token(
 @pytest.fixture(scope="session")
 def database_url() -> Iterator[str]:
     """A fresh migrated database for the API tests, dropped afterwards."""
-    admin_url = os.environ["DATABASE_URL"]
-    name = f"test_{uuid.uuid4().hex}"
-    with psycopg.connect(admin_url, autocommit=True) as conn:
-        conn.execute(sql.SQL("create database {}").format(sql.Identifier(name)))
-    url = make_conninfo(admin_url, dbname=name)
-    try:
-        apply_local_shim(url)
-        apply_migrations(url)
+    with migrated_database() as url:
         yield url
-    finally:
-        with psycopg.connect(admin_url, autocommit=True) as conn:
-            conn.execute(
-                sql.SQL("drop database {} with (force)").format(sql.Identifier(name))
-            )
 
 
 @pytest.fixture

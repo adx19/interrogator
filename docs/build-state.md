@@ -9,7 +9,8 @@ Last updated: 29 Nov 2026
 | B1 Scaffold and CI | Done; merged into `main` (CI green) |
 | B2 Schema, migrations, RLS | Done; merged into `main` (CI green) |
 | B3 Auth | Done; merged into `main` (CI green) |
-| B4 Job queue | Next |
+| B4 Job queue | Done on `block/B4-queue`; waiting for push, CI and merge |
+| B5 Source fetch and safe extract | Next |
 
 ## B1: what is done
 
@@ -38,6 +39,13 @@ Last updated: 29 Nov 2026
 - `GET /me` returns `{"user_id", "display_name"}` (null without a profile), read through RLS.
 - 15 API tests, no network: a test key pair, a fake JWKS, signed test tokens, a fresh migrated database. A route guard test fails if any route except `/health` lacks `require_user`.
 
+## B4: what is done
+
+- `0004_enqueue_ingest.sql`: `app.enqueue_ingest(project_id)` is a SECURITY DEFINER function with `search_path = ''`. It raises `insufficient_privilege` ("project not found") unless the caller owns the project, inserts a `kind = 'ingest'` job with payload `{"project_id": ...}` and returns its id. Execute is granted to `authenticated` only (revoked from `public` and `anon`); `authenticated` still has no grants on `app.jobs`.
+- `core/core/queue.py` (one statement each, on the worker's autocommit connection): `claim` (oldest due job, `for update skip locked`, sets running, lock and attempts + 1), `complete`, `fail` (back to queued after 30 s, then 2 min, or failed after the last attempt; `last_error` is the error type and the first line of the message, at most 200 characters), `reclaim` (running jobs locked more than 15 minutes ago go back to queued, or to failed with "worker stopped mid-job" on their last attempt). `complete` and `fail` only touch a job still locked by the same worker, so a slow worker can't overwrite a job another worker reclaimed.
+- `worker/worker/main.py`, run with `python -m worker`: each pass reclaims, claims one job, runs the handler for its kind, then completes or fails it; it waits 3 s when idle. `HANDLERS` is empty in B4. An unknown kind fails at once (no retries) with "no handler". Ctrl+C or SIGTERM stops claiming and exits after the current job.
+- Tests: db 46 (4 for enqueue), core 7 (claim, skip locked, future job, complete, reclaim), worker 6 plus 2 signal tests that run on Linux only (skipped on Windows, where SIGTERM is a hard kill).
+
 ## Notes for later blocks
 
 - Supabase ships pgvector 0.8.2 on Postgres 17; the local image has 0.8.7. Use only features Supabase has.
@@ -52,12 +60,14 @@ Last updated: 29 Nov 2026
 - B14: FastAPI's own 404, 405 and 422 responses still use `{"detail": ...}`, not `{"code", "message"}`.
 - B9: `search_path` for user requests is `app` only; pgvector's `<=>` operator lives in `extensions`, so retrieval must qualify it or add `extensions` to the path.
 - B18: the Supabase project must use asymmetric JWT signing keys (ES256 or RS256); if it starts on the legacy HS256 secret, use "Migrate JWT secret" in the dashboard. The database login role in `DATABASE_URL` must be allowed to `set role authenticated`.
+- The worker keeps one database connection for its whole run; if the connection drops it exits with an error. B18 (Docker): restart it automatically (for example `restart: unless-stopped`).
+- The test fixture that creates a fresh migrated database is copied in `api/`, `core/` and `worker/` tests (and `db/` has its own). Moving one copy into the `db` package would remove the duplication; this changes B2's module, so it needs the user's OK.
 - ESLint 10.16.0 works with `eslint-config-next` 16.4.6, but three of its plugins (react, jsx-a11y, import) do not list ESLint 10 in their peer ranges yet, so pnpm prints a peer warning.
 
 ## Next
 
-B4 Job queue.
+B5 Source fetch and safe extract.
 
 ## Next prompt
 
-Waiting for the user to paste the B4 prompt.
+Waiting for the user to paste the B5 prompt.

@@ -24,6 +24,7 @@ docker compose up -d                                     # Postgres with pgvecto
 set -a; . ./.env; set +a                                 # load .env into this shell
 .venv/Scripts/python -m db.migrate --local               # local auth shim, then the migrations
 .venv/Scripts/uvicorn api.main:app --reload --port 8010  # API on http://127.0.0.1:8010/health
+.venv/Scripts/python -m worker                           # worker: runs queued jobs (Ctrl+C stops it after the current job)
 pnpm -C web dev                                          # web on http://localhost:3000
 ```
 

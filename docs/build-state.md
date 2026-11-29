@@ -13,7 +13,7 @@ Last updated: 29 Nov 2026
 | B5 Source fetch and safe extract | Done; merged into `main` (CI green) |
 | B6 Secret scanner and filter | Done; merged into `main` (CI green) |
 | B7 Parser and chunker | Done; merged into `main` (CI green) |
-| B8 Embed and store | Done on `block/B8-embed`; waiting for push, CI and merge |
+| B8 Embed and store | Done; merged into `main` (CI green) |
 | B9 Retrieval | Next |
 
 ## Usage log
@@ -22,6 +22,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 
 - B1 to B7: started 13:45 at 35%, B7 done 18:16 at 43%.
 - B8: started 18:26 at 45%, done 18:58 at 47%.
+- B9: started 19:09 at 48%.
 
 ## B1: what is done
 
@@ -114,7 +115,6 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B9: `search_path` for user requests is `app` only; pgvector's `<=>` operator lives in `extensions`, so retrieval must qualify it or add `extensions` to the path.
 - B18: the Supabase project must use asymmetric JWT signing keys (ES256 or RS256); if it starts on the legacy HS256 secret, use "Migrate JWT secret" in the dashboard. The database login role in `DATABASE_URL` must be allowed to `set role authenticated`.
 - The worker keeps one database connection for its whole run; if the connection drops it exits with an error. B18 (Docker): restart it automatically (for example `restart: unless-stopped`).
-- B8: delete the zip upload from Storage only once the whole ingest succeeds (B5 never deletes it).
 - After a successful B5 ingest the project stays `fetching`, because the later stages (B6 to B8) set the next statuses.
 - GitHub allows 60 unauthenticated API requests an hour (2 per ingest); an optional GITHUB_TOKEN raises it to 5,000 if needed.
 - `jobs.last_error` keeps the raw error type and first line (internal only, never shown to users).

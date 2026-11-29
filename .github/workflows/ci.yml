@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.12.16"
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: web/.node-version
+      - name: Enable pnpm with Corepack
+        run: npm install -g corepack@0.36.0 && corepack enable
+      - name: Install Python packages
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --no-cache-dir -c constraints.txt -e "./core[dev]" -e "./api[dev]" -e "./worker[dev]"
+      - name: Install web packages
+        run: pnpm -C web install --frozen-lockfile
+      - name: Run checks
+        run: ./check.sh

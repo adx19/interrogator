@@ -95,3 +95,15 @@ def test_public_schema_has_no_tables(db_url: str) -> None:
         ).fetchall()
 
     assert rows == []
+
+
+def test_project_file_counts_default_to_zero(db_url: str) -> None:
+    with psycopg.connect(db_url) as conn:
+        user = seed_user(conn)
+        row = conn.execute(
+            "select files_kept, files_skipped, secret_files_skipped, secrets_redacted"
+            " from app.projects where id = %s",
+            (user["project_id"],),
+        ).fetchone()
+
+    assert row == (0, 0, 0, 0)

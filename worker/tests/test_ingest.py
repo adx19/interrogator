@@ -1,7 +1,6 @@
 import io
 import logging
 import tarfile
-import tempfile
 import uuid
 import zipfile
 from collections.abc import Callable
@@ -13,7 +12,7 @@ from conftest import FakeWeb, Route, add_job, job_row
 from core.queue import Job
 from psycopg.rows import TupleRow
 
-from worker import extract, fetch
+from worker import extract
 from worker.errors import (
     INVALID_URL,
     NO_SOURCE,
@@ -55,32 +54,6 @@ def github_routes(archive: bytes) -> dict[str, Route]:
         "https://api.github.com/repos/octo/hello/commits/main": SHA.encode(),
         f"https://codeload.github.com/octo/hello/tar.gz/{SHA}": archive,
     }
-
-
-@pytest.fixture
-def temp_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Where the handler's temp folders go, so the test can see what is left."""
-    root = tmp_path / "temp"
-    root.mkdir()
-    monkeypatch.setattr(tempfile, "tempdir", str(root))
-    return root
-
-
-@pytest.fixture
-def env(database_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DATABASE_URL", database_url)
-    monkeypatch.setenv("SUPABASE_URL", SUPABASE_URL)
-    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "service-key")
-
-
-@pytest.fixture
-def web(monkeypatch: pytest.MonkeyPatch) -> Callable[[dict[str, Route]], FakeWeb]:
-    def install(routes: dict[str, Route]) -> FakeWeb:
-        fake = FakeWeb(routes)
-        monkeypatch.setattr(fetch, "open_url", fake)
-        return fake
-
-    return install
 
 
 def add_project(conn: psycopg.Connection[TupleRow], **columns: str) -> uuid.UUID:
@@ -153,7 +126,7 @@ def test_github_project_is_fetched_and_extracted(
 
     ingest(job_for(project_id))
 
-    assert project(conn, project_id) == ("parsing", None, SHA)
+    assert project(conn, project_id) == ("ready", None, SHA)
     assert counts(conn, project_id) == (2, 1, 0, 0)
     assert list(temp_root.iterdir()) == []
 
@@ -177,8 +150,8 @@ def test_zip_project_is_fetched_from_storage(
 
     ingest(job_for(project_id))
 
-    assert [r.get_method() for r in fake.requests] == ["GET"]
-    assert project(conn, project_id)[0] == "parsing"
+    assert [r.get_method() for r in fake.requests] == ["GET", "DELETE"]
+    assert project(conn, project_id)[0] == "ready"
     assert list(temp_root.iterdir()) == []
 
 
@@ -355,8 +328,9 @@ def test_secrets_never_reach_the_database_or_logs(
     assert counts(conn, project_id) == (2, 0, 1, 1)
     stored = conn.execute(
         "select (select row_to_json(p)::text from app.projects p where p.id = %s)"
-        " || (select string_agg(row_to_json(j)::text, '') from app.jobs j)",
-        (project_id,),
+        " || (select string_agg(row_to_json(j)::text, '') from app.jobs j)"
+        " || (select string_agg(content, '') from app.chunks c where c.project_id = %s)",
+        (project_id, project_id),
     ).fetchone()
     assert stored is not None
     for secret in (in_code, in_env_file):

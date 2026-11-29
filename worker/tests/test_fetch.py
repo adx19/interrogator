@@ -32,16 +32,6 @@ class EndlessStream(io.RawIOBase):
         return len(buffer)
 
 
-@pytest.fixture
-def web(monkeypatch: pytest.MonkeyPatch) -> Callable[[dict[str, Route]], FakeWeb]:
-    def install(routes: dict[str, Route]) -> FakeWeb:
-        fake = FakeWeb(routes)
-        monkeypatch.setattr(fetch, "open_url", fake)
-        return fake
-
-    return install
-
-
 GITHUB_ROUTES: dict[str, Route] = {
     "https://api.github.com/repos/octo/hello": b'{"default_branch": "main"}',
     "https://api.github.com/repos/octo/hello/commits/main": SHA.encode(),

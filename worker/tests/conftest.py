@@ -1,14 +1,21 @@
+import hashlib
 import io
+import tempfile
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Iterator
 from email.message import Message
+from pathlib import Path
 from typing import IO, Any
 
 import psycopg
 import pytest
+from core import embed
+from core.embed import DIMENSIONS
 from db.testing import migrated_database
 from psycopg.rows import TupleRow
+
+from worker import fetch
 
 
 @pytest.fixture(scope="session")
@@ -73,7 +80,10 @@ Route = bytes | int | Callable[[], IO[bytes]]
 
 
 class FakeWeb:
-    """Stands in for the network: maps each URL to a body, an HTTP status or a stream."""
+    """Stands in for the network: maps each URL to a body, an HTTP status or a stream.
+
+    A key "METHOD url" (for example "DELETE https://...") matches only that method.
+    """
 
     def __init__(self, routes: dict[str, Route]) -> None:
         self.routes = routes
@@ -81,7 +91,10 @@ class FakeWeb:
 
     def __call__(self, request: urllib.request.Request) -> IO[bytes]:
         self.requests.append(request)
-        route = self.routes.get(request.full_url, 404)
+        url = request.full_url
+        route = self.routes.get(
+            f"{request.get_method()} {url}", self.routes.get(url, 404)
+        )
         if isinstance(route, int):
             raise urllib.error.HTTPError(
                 request.full_url, route, "error", Message(), None
@@ -89,3 +102,64 @@ class FakeWeb:
         if isinstance(route, bytes):
             return io.BytesIO(route)
         return route()
+
+
+def fake_vector(text: str) -> list[float]:
+    """A fixed 384-number vector for a text, so tests need no model."""
+    digest = hashlib.sha256(text.encode("utf-8")).digest()
+    return [(digest[i % len(digest)] + i % 7) / 300 for i in range(DIMENSIONS)]
+
+
+class FakeEmbedder:
+    """Records what it embeds; bad_at gives one wrong-sized vector to break a store."""
+
+    def __init__(self, bad_at: int | None = None) -> None:
+        self.bad_at = bad_at
+        self.texts: list[str] = []
+
+    def embed_passages(self, texts: list[str]) -> list[list[float]]:
+        vectors = []
+        for text in texts:
+            vector = fake_vector(text)
+            if self.bad_at is not None and len(self.texts) == self.bad_at:
+                vector = vector[:-1]
+            self.texts.append(text)
+            vectors.append(vector)
+        return vectors
+
+
+@pytest.fixture(autouse=True)
+def embedder(monkeypatch: pytest.MonkeyPatch) -> FakeEmbedder:
+    """Every worker test uses the fake embedder unless it installs another one."""
+    fake = FakeEmbedder()
+    monkeypatch.setattr(embed, "get_embedder", lambda: fake)
+    return fake
+
+
+TEST_SUPABASE_URL = "https://test-project.supabase.co"
+
+
+@pytest.fixture
+def temp_root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Where the handler's temp folders go, so the test can see what is left."""
+    root = tmp_path / "temp"
+    root.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(root))
+    return root
+
+
+@pytest.fixture
+def env(database_url: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", database_url)
+    monkeypatch.setenv("SUPABASE_URL", TEST_SUPABASE_URL)
+    monkeypatch.setenv("SUPABASE_SERVICE_ROLE_KEY", "service-key")
+
+
+@pytest.fixture
+def web(monkeypatch: pytest.MonkeyPatch) -> Callable[[dict[str, Route]], FakeWeb]:
+    def install(routes: dict[str, Route]) -> FakeWeb:
+        fake = FakeWeb(routes)
+        monkeypatch.setattr(fetch, "open_url", fake)
+        return fake
+
+    return install

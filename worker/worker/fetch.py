@@ -59,8 +59,12 @@ def open_url(request: urllib.request.Request) -> IO[bytes]:
     return response
 
 
-def _get(url: str, headers: dict[str, str], not_found: str) -> IO[bytes]:
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, **headers})
+def _get(
+    url: str, headers: dict[str, str], not_found: str, method: str = "GET"
+) -> IO[bytes]:
+    request = urllib.request.Request(
+        url, headers={"User-Agent": USER_AGENT, **headers}, method=method
+    )
     try:
         return open_url(request)
     except urllib.error.HTTPError as error:
@@ -119,8 +123,8 @@ def download_github(repo: GitHubRepo, sha: str, target: Path) -> None:
     _save(_get(url, {}, NOT_FOUND), target)
 
 
-def download_upload(storage_path: str, target: Path) -> None:
-    """Downloads an uploaded zip with the service key (worker only); never deletes it."""
+def _storage_object(storage_path: str) -> tuple[str, dict[str, str]]:
+    """The URL of an uploaded object and the service-key headers (worker only)."""
     segments = storage_path.split("/")
     if not all(
         _STORAGE_SEGMENT.fullmatch(part) and part not in (".", "..")
@@ -130,5 +134,17 @@ def download_upload(storage_path: str, target: Path) -> None:
     base = os.environ["SUPABASE_URL"].rstrip("/")
     key = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
     url = f"{base}/storage/v1/object/{STORAGE_BUCKET}/{storage_path}"
-    headers = {"apikey": key, "Authorization": f"Bearer {key}"}
+    return url, {"apikey": key, "Authorization": f"Bearer {key}"}
+
+
+def download_upload(storage_path: str, target: Path) -> None:
+    """Downloads an uploaded zip from Storage."""
+    url, headers = _storage_object(storage_path)
     _save(_get(url, headers, DOWNLOAD_FAILED), target)
+
+
+def delete_upload(storage_path: str) -> None:
+    """Deletes an uploaded zip from Storage; only called once the ingest has succeeded."""
+    url, headers = _storage_object(storage_path)
+    with _get(url, headers, DOWNLOAD_FAILED, method="DELETE"):
+        pass

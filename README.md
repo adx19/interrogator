@@ -1,6 +1,6 @@
 # Interrogator
 
-A user signs in, uploads a public GitHub repo or a zip of their project, picks a job role (backend, frontend, full-stack, DevOps and cloud) and a level (intern, junior, mid, senior), and an interviewer asks questions grounded in their own code, with adaptive follow-ups and one bug-fix task. Each answer is scored against a rubric, and the report ends with a predicted Pass, Waitlist or Fail and the reason. For students and early-career developers preparing for interviews.
+A user signs in, uploads a public GitHub repo or a zip of their project, picks a job role (backend, frontend, full-stack, DevOps and cloud) and a level (intern, junior, mid, senior), and an AI interviewer asks questions grounded in their own code, with adaptive follow-ups and one bug-fix task. Each answer is scored against a rubric, and the report ends with a predicted Pass, Waitlist or Fail and the reason. For students and early-career developers preparing for interviews.
 
 ## Run it locally
 

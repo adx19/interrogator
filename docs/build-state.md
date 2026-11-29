@@ -8,7 +8,7 @@ Last updated: 29 Nov 2026
 | --- | --- |
 | B1 Scaffold and CI | Done; merged into `main` (CI green) |
 | B2 Schema, migrations, RLS | Done; merged into `main` (CI green) |
-| B3 Auth | Done on `block/B3-auth`; waiting for push, CI and merge |
+| B3 Auth | Done; merged into `main` (CI green) |
 | B4 Job queue | Next |
 
 ## B1: what is done
@@ -48,6 +48,7 @@ Last updated: 29 Nov 2026
 - Supabase dashboard: never add the app schema to the API's exposed schemas. The browser uses Supabase only for Auth and Storage; all data goes through our API.
 - The API opens one connection per request (no pool). B14: consider a pool if latency matters.
 - B14: check that a yield dependency's commit happens before the response is sent, for routes that write.
+- PyJWT already limits JWKS refetches for unknown key ids to once per 30 seconds (default `cooldown_duration`). B14: set it explicitly and add a test that fake tokens can't make us refetch more often, so we don't hammer Supabase.
 - B14: FastAPI's own 404, 405 and 422 responses still use `{"detail": ...}`, not `{"code", "message"}`.
 - B9: `search_path` for user requests is `app` only; pgvector's `<=>` operator lives in `extensions`, so retrieval must qualify it or add `extensions` to the path.
 - B18: the Supabase project must use asymmetric JWT signing keys (ES256 or RS256); if it starts on the legacy HS256 secret, use "Migrate JWT secret" in the dashboard. The database login role in `DATABASE_URL` must be allowed to `set role authenticated`.

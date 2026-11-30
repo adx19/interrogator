@@ -18,8 +18,8 @@ dependencies = [
 [project.optional-dependencies]
 dev = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1", "interrogator-db==0.1.0"]
 
-[tool.setuptools]
-packages = ["worker"]
+[tool.setuptools.packages.find]
+include = ["worker", "worker.*"]
 
 [tool.mypy]
 strict = true

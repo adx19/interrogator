@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs every check: format, lint, type check and tests for core, api, worker and db, then the web check.
+# Runs every check: format, lint, type check and tests for core, api, worker and db, a
+# non-editable install check (as Render and the worker image install), then the web check.
 # The db tests need the local Postgres running (docker compose up -d) and DATABASE_URL in .env.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -22,6 +23,9 @@ for pkg in core api worker db; do
     "$bin/python" -m pytest -q
   )
 done
+
+echo "== install (as Render and the worker image install)"
+bash scripts/install_check.sh
 
 echo "== web"
 pnpm -C web run check

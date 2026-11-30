@@ -23,8 +23,8 @@ dev = [
     "interrogator-db==0.1.0",
 ]
 
-[tool.setuptools]
-packages = ["api"]
+[tool.setuptools.packages.find]
+include = ["api", "api.*"]
 
 [tool.mypy]
 strict = true

@@ -11,8 +11,8 @@ dependencies = ["psycopg[binary]==3.3.9"]
 [project.optional-dependencies]
 dev = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1"]
 
-[tool.setuptools]
-packages = ["db"]
+[tool.setuptools.packages.find]
+include = ["db", "db.*"]
 
 [tool.mypy]
 strict = true

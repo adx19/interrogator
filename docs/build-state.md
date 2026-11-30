@@ -19,7 +19,8 @@ Last updated: 30 Nov 2026
 | B11 Question generator and grounding | Done; merged into `main` (CI green) |
 | B12 Judge | Done; merged into `main` (CI green) |
 | B13 Interview state machine, verdict, abandon | Done; merged into `main` (CI green) |
-| B14 API routes, RLS as user, limits | Next |
+| B14 API routes, RLS as user, limits | Done on `block/B14-routes`; waiting for push, CI and merge |
+| B15 Bug-fix pool and judging | Next |
 
 ## Usage log
 
@@ -33,7 +34,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B11 (30 Nov): started 09:37 at 63%, done 09:50 at 64%.
 - B12 (30 Nov): started 10:05 at 64%, done 10:17 at 67% (one more prompt commit at 10:26).
 - B13 (30 Nov): started 10:27 at 67%, done 10:36 at 69%.
-- B14 (30 Nov): started 10:46 at 69%.
+- B14 (30 Nov): started 10:46 at 69%, done 10:58 at (end % from the user).
 
 ## B1: what is done
 
@@ -174,9 +175,48 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
   - Replies are fixed: "Answer recorded." or "Answer recorded. The interview is complete.", plus the next question or `complete`.
 - Tests: core 191 + 3 live tests skipped (15 verdict, 23 session: full 8-question session, completion without topics, 2 follow-ups per topic at most, intern failure_modes 0 triggers nothing, intern correctness 1 does, junior follow-up on trade_offs not failure_modes, out-of-order, repeated and too-long answers, a parallel answer, third session on the same Pacific day refused with the reset time and allowed after midnight Pacific, idle abandon at 30 minutes and 1 second but not at 30 minutes, report also abandons, explicit abandon, report equals the saved rows and judges nothing again, neutral acknowledgements, user B can't touch user A's session or project, project not ready, no topics, a failed first question creates no session, recovery with `continue_session`, quota in its own transaction, evaluation rows; the fake LLM fails the test if a transaction is open during any call, and a test shows it does).
 
+## B14: what is done
+
+- Routes (every one except `/health` needs a token; the route-guard test now walks into included routers, which FastAPI 0.165 wraps in one entry, and checks the new paths are there):
+  - `POST /projects` (202): `{name, source_url}` (B5's URL check, stored as `https://github.com/<owner>/<repo>`) or `{name, storage_path}` (exactly `<caller's user id>/<uuid>.zip`). One create at a time per user (advisory lock); 5 projects in total (409 `project_limit`); 5 new per Pacific day (429 `project_daily_limit` with `reset_at`, counted by `app.consume_project_slot()`, so deleting a project does not give the slot back). Creates the project and queues ingest with `app.enqueue_ingest`.
+  - `GET /projects`, `GET /projects/{id}` (status, error, file counts, commit), `DELETE /projects/{id}` (204).
+  - `POST /sessions` (201) `{project_id, role, level}`; `GET /sessions/{id}` (role, level, status, verdict, reason and the current unanswered question); `POST /sessions/{id}/answers` `{question_id, text}`; `POST /sessions/{id}/continue`; `POST /sessions/{id}/abandon` (204); `GET /sessions/{id}/report`.
+  - `GET /usage`: the caller's sessions today out of 2, global Gemini calls today out of 400 (`app.llm_calls_today()`, `app.llm_daily_cap()`), and the reset time.
+- Session routes use B13's `UserDB` (autocommit connection plus claims, `user_session` dependency) and `GeminiClient(consume=llm_quota(db))`; project and usage routes use the same short transactions, so every write commits before the response is built (the old note about yield dependencies no longer applies). `/me` keeps `user_db`.
+- Ownership: every client id goes through RLS before anything links to it (`start_session` reads the project as the user; a question id must be the session's current question). Another user's id is 404, the same as a missing one.
+- Answers: at most 10 per user per minute, counted from `app.answers` (429 `answer_rate_limit`).
+- Errors: always `{"code", "message"}`: FastAPI's own 404 (`not_found`), 405 (`method_not_allowed`), 422 (`invalid_request`, no field details), 413 (`too_large`) and unexpected 500s. Engine errors map to 404, 409, 422 or 429 (`session_limit` with `reset_at`); the global Gemini quota is 429 `llm_quota` with `reset_at`; Gemini busy is 503 `busy` with B10's message; other LLM failures are 503 `interviewer_error`.
+- `BodyLimit` middleware: bodies over 32 KB are 413, by `Content-Length` or by counting a chunked body. `SecurityHeaders`: `X-Content-Type-Options: nosniff` and `Cache-Control: no-store` on every response (the 500 handler adds them itself, since it runs outside the middleware). CORS allows only `FRONTEND_ORIGINS` (comma-separated), methods GET, POST, DELETE, headers Authorization and Content-Type.
+- JWKS: `cooldown_duration` set explicitly to 30 s. Test: with our real client and only the network faked, a forged token with a random key id every 2 seconds for a minute caused the first fetch and then at most one fetch per 30 seconds.
+- `0009_usage_functions.sql`: `app.llm_daily_cap()` (400, now the only place the cap is written; `consume_llm_call` reads it), `app.llm_calls_today()` and `app.consume_project_slot()`, all with `search_path = ''`, execute for `authenticated` only.
+- No connection pool and no new library (one Render instance, low traffic): a later improvement.
+- Tests: api 62 (projects 18, sessions 13, HTTP 16, plus the earlier 15), db 61 (6 new usage tests).
+
+### Storage policy for B18 (not applied locally)
+
+Run in the Supabase SQL editor at B18. The bucket is private, 50 MB (50 x 1024 x 1024 bytes, the worker's limit), zip only; users may only create objects in their own folder; the worker reads and deletes with the service key, which bypasses these policies.
+
+```sql
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('uploads', 'uploads', false, 52428800,
+        array['application/zip', 'application/x-zip-compressed']);
+
+create policy "uploads: users add zips to their own folder"
+on storage.objects for insert to authenticated
+with check (
+  bucket_id = 'uploads'
+  and (storage.foldername(name))[1] = (select auth.uid()::text)
+  and storage.extension(name) = 'zip'
+);
+```
+
 ## Notes for later blocks
 
-- B14: session routes must use `UserDB` (autocommit connection plus claims), not today's `user_db` one-transaction-per-request dependency, so that no transaction spans a Gemini call; build `GeminiClient(consume=llm_quota(db))` per request. Map `SessionError.code` (not_found, project_not_found, project_not_ready, no_topics, session_limit with `reset_at`, abandoned, not_active, not_current, too_long) to responses, and expose `continue_session` (for example on fetching the session) so a busy error never leaves a session stuck.
+- The API opens one connection per request (no pool): fine for one Render instance and low traffic; add a pool (psycopg_pool) if latency matters.
+- B16: the browser uploads the zip to `uploads/<user id>/<random uuid>.zip` with the user's token (supabase-js `storage.from('uploads').upload(path, file)`), then calls `POST /projects` with that `storage_path`.
+- Deleting a project does not delete its zip from Storage if ingest had not finished (the worker deletes it only after a successful ingest); a queued job for a deleted project fails with "Something went wrong". Consider cleanup later.
+- `GET /sessions/{id}` never calls the LLM; the frontend calls `POST /sessions/{id}/continue` when a session has no current question (after a busy error).
+- B15: `/sessions` responses never read `app.bugfix_tasks.expected_fix` (no grant, and a test checks no response contains it); keep it that way when the bug-fix question is added.
 - B15: add the bug-fix question and pass its % to `decide` (now always None); the verdict rules for bug fixes are already there.
 - `questions` has no column for the prompt version; `evaluations.judge_model` holds the model and judge version.
 - Decided in B13: follow-ups use only the dimensions the level is expected to show (`FOLLOW_UP_DIMENSIONS`), so an intern's failure_modes 0 triggers nothing.
@@ -184,20 +224,13 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - The live judge reasons use words like "correctly identifies": factual, but close to praise. The prompt forbids praise; check B13's acknowledgements separately (they are fixed text, not LLM output).
 - The `or_choice` rule rejects every "or", also in a fair question ("when the token is missing or expired"). The prompt forbids "or", and a rejection costs one more Gemini call; loosen the rule if the live runs show many rejections.
 - B5 rejects a whole archive when it holds any symlink. On 30 Nov `fastapi/full-stack-fastapi-template` failed ingest for that reason: its 4 links are agent skill links under `.agents/skills/` and `.claude/skills/`. Skipping links (never creating them) instead of rejecting the archive would be just as safe; it needs the user's OK because it changes B5.
-- B14: run `consume_llm_call` on its own short as-user transaction (or autocommit) and commit it at once: the upsert locks the day's row until commit, so inside the request's transaction it would make every other user's LLM call wait, and a rollback would un-count a real Gemini call.
-- B14: map `LLMBusyError` to 503 with its message, `QuotaExceededError` to a quota error showing `reset_at`, and other `LLMError`s to a generic error. Never return Gemini's reply text in an error.
 - Gemini's docs (checked 30 Nov) list two kinds of 429: per-minute rate limit and daily quota. Both are retried twice, then give the busy error. The docs mention no `Retry-After` header; it is honoured if it ever appears.
 - The live smoke test (`core/tests/test_gemini.py::test_live_gemini_smoke`) passed on 30 Nov against the real API (host, model id, `responseJsonSchema` from pydantic's schema). Since B11 the live tests run only with `RUN_LIVE_TESTS=1` and `GEMINI_API_KEY` set.
 - Supabase ships pgvector 0.8.2 on Postgres 17; the local image has 0.8.7. Use only features Supabase has.
 - Columns not marked "null" in the B2 prompt are `not null`, including `profiles.display_name` and `chunks.embedding` (a chunk is stored with its embedding).
 - `chunks.tsv` uses the `english` text search config; B9 must query with the same config.
-- B14 must check ownership before linking rows to another row: foreign keys do not check that the referenced row has the same owner (for example a session pointing at another user's project id).
 - The app schema is not exposed through Supabase's REST API, so the worker (B4 onwards) must reach the tables over a direct Postgres connection, not the Supabase client; the service role key is then needed only for Storage.
 - Supabase dashboard: never add the app schema to the API's exposed schemas. The browser uses Supabase only for Auth and Storage; all data goes through our API.
-- The API opens one connection per request (no pool). B14: consider a pool if latency matters.
-- B14: check that a yield dependency's commit happens before the response is sent, for routes that write.
-- PyJWT already limits JWKS refetches for unknown key ids to once per 30 seconds (default `cooldown_duration`). B14: set it explicitly and add a test that fake tokens can't make us refetch more often, so we don't hammer Supabase.
-- B14: FastAPI's own 404, 405 and 422 responses still use `{"detail": ...}`, not `{"code", "message"}`.
 - B18: the Supabase project must use asymmetric JWT signing keys (ES256 or RS256); if it starts on the legacy HS256 secret, use "Migrate JWT secret" in the dashboard. The database login role in `DATABASE_URL` must be allowed to `set role authenticated`.
 - The worker keeps one database connection for its whole run; if the connection drops it exits with an error. B18 (Docker): restart it automatically (for example `restart: unless-stopped`).
 - After a successful B5 ingest the project stays `fetching`, because the later stages (B6 to B8) set the next statuses.
@@ -212,8 +245,8 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 
 ## Next
 
-B14 API routes, RLS as user, limits.
+B15 Bug-fix pool and judging.
 
 ## Next prompt
 
-Waiting for the user to paste the B14 prompt.
+Waiting for the user to paste the B15 prompt.

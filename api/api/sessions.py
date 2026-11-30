@@ -116,18 +116,31 @@ def get_session(session_id: uuid.UUID, db: DB) -> dict[str, Any]:
         )  # checks ownership; marks an idle session abandoned
     with db.transaction() as conn:
         row = conn.execute(
-            "select s.role, s.level, q.id, q.position, q.kind, q.topic, q.text"
+            # Bug-fix questions add the file, the buggy code and the symptom; the
+            # original code and the expected fix are never selected.
+            "select s.role, s.level, q.id, q.position, q.kind, q.topic, q.text,"
+            " t.file_path, t.buggy_code, t.symptom"
             " from app.interview_sessions s left join lateral ("
             "   select * from app.questions q where q.session_id = s.id"
             "   and not exists (select 1 from app.answers a where a.question_id = q.id)"
             "   order by q.position desc limit 1) q on true"
+            " left join app.bugfix_tasks t on t.id = q.bugfix_task_id"
             " where s.id = %s",
             (session_id,),
         ).fetchone()
     assert row is not None
-    role, level, qid, position, kind, topic, text = row
+    role, level, qid, position, kind, topic, text, file_path, buggy_code, symptom = row
     current = (
-        {"id": qid, "position": position, "kind": kind, "topic": topic, "text": text}
+        {
+            "id": qid,
+            "position": position,
+            "kind": kind,
+            "topic": topic,
+            "text": text,
+            "file_path": file_path,
+            "buggy_code": buggy_code,
+            "symptom": symptom,
+        }
         if qid is not None and state.status == "active"
         else None
     )

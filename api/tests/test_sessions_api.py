@@ -266,3 +266,66 @@ def test_usage_shows_sessions_calls_and_reset(
     assert (body["llm_calls_today"], body["llm_calls_limit"]) == (12, 400)
     reset = datetime.fromisoformat(body["reset_at"])
     assert timedelta(0) < reset - datetime.now(UTC) <= timedelta(hours=25)
+
+
+def test_bugfix_question_shows_the_buggy_code_but_never_the_fix(
+    client: TestClient, database_url: str, llm: FakeLLM
+) -> None:
+    user = add_user(database_url)
+    project = add_ready_project(database_url, user, expected_fix=MARKER)
+    bodies: list[str] = []
+    started = start(client, user, project).json()
+    sid, question = started["session_id"], started["question"]
+
+    while question["kind"] != "bugfix":
+        step = client.post(
+            f"/sessions/{sid}/answers",
+            json={"question_id": question["id"], "text": "x"},
+            headers=auth(user),
+        )
+        bodies.append(step.text)
+        question = step.json()["question"]
+
+    assert question["text"] == "wrong total Fix the bug in the code below."
+    state = client.get(f"/sessions/{sid}", headers=auth(user))
+    bodies.append(state.text)
+    current = state.json()["question"]
+    assert current["kind"] == "bugfix"
+    assert (current["file_path"], current["buggy_code"], current["symptom"]) == (
+        "app/x.py",
+        "a - b",
+        "wrong total",
+    )
+
+    done = client.post(
+        f"/sessions/{sid}/answers",
+        json={"question_id": question["id"], "text": "x" * 20000},
+        headers=auth(user),
+    )
+    bodies.append(done.text)
+    assert done.status_code == 200 and done.json()["complete"] is True
+    reported = client.get(f"/sessions/{sid}/report", headers=auth(user))
+    bodies.append(reported.text)
+    assert reported.json()["bugfix"] is not None
+
+    for body in bodies:
+        assert (
+            MARKER not in body
+        )  # expected_fix, and original_code is ORIGINAL_<marker>
+        assert "expected_fix" not in body and "original_code" not in body
+
+
+def test_normal_answers_still_stop_at_4000_characters(
+    client: TestClient, database_url: str, llm: FakeLLM
+) -> None:
+    user = add_user(database_url)
+    started = start(client, user, add_ready_project(database_url, user)).json()
+
+    response = client.post(
+        f"/sessions/{started['session_id']}/answers",
+        json={"question_id": started["question"]["id"], "text": "x" * 4001},
+        headers=auth(user),
+    )
+
+    assert response.status_code == 422
+    assert response.json()["code"] == "too_long"

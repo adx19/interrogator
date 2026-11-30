@@ -132,8 +132,8 @@ def add_ready_project(
                 "insert into app.bugfix_tasks (project_id, owner_id, level, file_path,"
                 " symptom, buggy_code, original_code, expected_fix)"
                 " values (%s, %s, 'junior', 'app/x.py', 'wrong total', 'a - b',"
-                " 'a + b', %s)",
-                (project, owner, expected_fix),
+                " %s, %s)",
+                (project, owner, f"ORIGINAL_{expected_fix}", expected_fix),
             )
     return project
 
@@ -141,7 +141,8 @@ def add_ready_project(
 _CHUNK = re.compile(r"Chunk id (\d+):\n<<<UNTRUSTED [0-9a-f]{32}>>>\n([^,]+),")
 _TOPIC = re.compile(r"^Topic id: (\S+)$", re.MULTILINE)
 _ANSWER = re.compile(
-    r"Candidate's answer:\n<<<UNTRUSTED ([0-9a-f]{32})>>>\n(.*?)\n<<<END UNTRUSTED \1>>>",
+    r"(?:Candidate's answer|Submitted code):\n<<<UNTRUSTED ([0-9a-f]{32})>>>\n(.*?)"
+    r"\n<<<END UNTRUSTED \1>>>",
     re.DOTALL,
 )
 

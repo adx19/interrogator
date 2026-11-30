@@ -16,7 +16,7 @@ Last updated: 30 Nov 2026
 | B8 Embed and store | Done; merged into `main` (CI green) |
 | B9 Retrieval | Done; merged into `main` (CI green) |
 | B10 LLM adapter and quota | Done; merged into `main` (CI green) |
-| B11 Question generator and grounding | Done on `block/B11-questions`; waiting for push, CI and merge |
+| B11 Question generator and grounding | Done; merged into `main` (CI green) |
 | B12 Judge | Next |
 
 ## Usage log
@@ -28,7 +28,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B9: started 19:09 at 48%, done 19:15 at 49%.
 - End of 29 Nov: 56%.
 - B10 (30 Nov): started 09:00 at 62%, done 09:15 at 63%.
-- B11 (30 Nov): started 09:37 at 63%, done 09:50 at (end % from the user).
+- B11 (30 Nov): started 09:37 at 63%, done 09:50 at 64%.
 
 ## B1: what is done
 
@@ -138,7 +138,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
   - `generate_question(llm, project_name, role, level, topic, chunks, history, kind)`: one `generate_json` call per attempt through the B10 adapter (quota checked per attempt), reply schema `GeneratedQuestion` (question, topic_id, 1 to 3 cited_chunk_ids). `standard`: chunks are the topic's chunks, history lists the questions asked so far (ask about something else). `follow_up`: `history[-1]` is the turn being followed up, with the weakest dimension and reason; the caller passes its cited chunks plus `related_chunks`.
   - `validate_question` runs on every reply and returns a rejection code: `length` (20 to 400 characters), `options` (lettered or numbered options), `or_choice` (any word "or"), `list` (three short items in a comma list), `hint` (such as, for example, for instance, e.g., i.e.), `one_question` (one sentence, at most one question mark, no line breaks, ends with ? or .), `yes_no` (Is, Are, Do, Does, Did, Can, Could, Would, Should, Will), `not_open` (must start with What, How, Why, Walk me through, Explain, Describe, When, Where or Which), `unknown_chunk`, `wrong_topic` (topic_id must be the given topic), `no_name` (names a cited chunk's file path, file name, symbol or method name, as a whole word).
   - On a rejection, or a reply that doesn't match the schema, it tries again with the reason added to the prompt, up to 3 attempts in all, then raises `QuestionGenerationError` ("No valid question after 3 attempts (last: <code>).").
-- Tests: core 121 + 2 live tests skipped (28 question tests with a fake LLM: a valid question and every opener pass, 19 rejection examples, regenerate with the reason, malformed reply retried, third failure raises, 3 quota calls through `GeminiClient` with a fake transport, standard and follow-up prompt contents and delimiters, level texts differ, `available_topics` keeps scores at the minimum and drops those below and other roles' topics; 5 live-gate tests). The live question test runs only with `RUN_LIVE_TESTS=1`.
+- Tests: core 121 + 2 live tests skipped (28 question tests with a fake LLM: a valid question and every opener pass, 19 rejection examples, regenerate with the reason, malformed reply retried, third failure raises, 3 quota calls through `GeminiClient` with a fake transport, standard and follow-up prompt contents and delimiters, level texts differ, `available_topics` keeps scores at the minimum and drops those below and other roles' topics; 5 live-gate tests). The live question test runs only with `RUN_LIVE_TESTS=1`. Live runs on 30 Nov (3 runs of the test's call on its fixture, junior backend, api_design): all 3 accepted on the first attempt; each was one long sentence (about 230 to 260 characters) that asks how and then for a trade-off, cites both chunks and mentions "synchronously".
 
 ## Notes for later blocks
 

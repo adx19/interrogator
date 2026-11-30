@@ -21,7 +21,8 @@ Last updated: 30 Nov 2026
 | B13 Interview state machine, verdict, abandon | Done; merged into `main` (CI green) |
 | B14 API routes, RLS as user, limits | Done; merged into `main` (CI green) |
 | B15 Bug-fix pool and judging | Done; merged into `main` (CI green) |
-| B16 Frontend A: sign-in, projects, signed upload with consent | Next |
+| B16 Frontend A: sign-in, projects, signed upload with consent | Done on `block/B16-web-a`; waiting for push, CI and merge |
+| B17 Frontend B: picker, interview, bug-fix, report with verdict | Next |
 
 ## Usage log
 
@@ -37,7 +38,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B13 (30 Nov): started 10:27 at 67%, done 10:36 at 69%.
 - B14 (30 Nov): started 10:46 at 69%, done 10:58 at 70%.
 - B15 (30 Nov): started 11:05 at 70%, done 11:19 at 72%.
-- B16 (30 Nov): started 12:59 at 76%.
+- B16 (30 Nov): started 12:59 at 76%, done 13:18 at (end % from the user).
 
 ## B1: what is done
 
@@ -226,10 +227,23 @@ with check (
 - Last commit (approved): the specificity anchor now starts "0 = nothing was changed, or the function was rewritten or replaced" (the unchanged buggy code had scored 4), `bugfix-2`; not run live again yet.
 - Tests: worker 204 + 2 Linux-only (27 bug-fix: every kind on Python, JavaScript and TypeScript, methods, level rules, skipping, determinism, symptoms; 2 store: stored with the chunks, replaced on re-run, kept after a failed re-run), core 203 + 4 live tests skipped (4 bug-fix judge, 7 bug-fix session), api 64 (2 new).
 
+## B16: what is done
+
+- New web packages (approved 30 Nov, checked on npm that day, exact pins): `@supabase/supabase-js` 2.119.2; dev: `@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2 (its required peer), `jsdom` 31.0.1, `@playwright/test` 1.65.1. Vitest 5 compiles the JSX itself, so no `@vitejs/plugin-react`. No `jest-dom` (plain checks instead).
+- API change (approved): every project in `/projects` responses has `chunks` (counted through RLS, 0 until ready).
+- Design system in `web/app/globals.css`: every colour is a CSS variable (light theme later), mapped into Tailwind (`bg-surface`, `text-muted`, ...); Inter and JetBrains Mono through `next/font/google` (self-hosted at build, SIL OFL 1.1, credited in the README); sizes 12 to 28 px, radius 6 / 10 px, 44 px touch targets, accent focus rings. Contrast checked: text 16.4:1, muted 4.9 to 5.6:1; faint (2.9:1) is used only for non-text and the accent (4.1:1) only for fills, focus and selection, with white text on accent buttons (4.7:1). Baseline Widely available: `<dialog>`, `:has()`, `color-mix()`, `dvh`.
+- Screens: `/signin` (GitHub, Google, email magic link; signed-in users go to /projects), `/projects` (grouped Processing / Ready / Failed, filter chips All / Ready / Processing, rows with status icon, name, source tag, score tag when present, date; right detail panel with status, source, chunks and files, redactions, Start interview (to `/interviews/new?project=<id>`, B17) and View ingestion; empty, loading and error states), New project sheet (a modal `<dialog>` on the right: GitHub URL or zip with drag and drop; zip checked in the browser for type, size up to 50 MB and empty; uploaded with the user's token to `uploads/<user id>/<random uuid>.zip`, then `POST /projects`; consent notice, Upload disabled until "I understand and accept" is ticked; API errors shown with their message), `/projects/<id>` (breadcrumb, source and commit, the worker note, six pipeline steps from the project's data, polling every 3 s until ready or failed, the failed error with Try again (reopens the sheet with the URL and name) and Upload a zip instead, Delete project with a confirm dialog, the worker-offline notice when still queued after 2 minutes). `/interviews`, `/interviews/new`, `/reports` and `/usage` are placeholders until B17. The sidebar shows "Today: N of 2 sessions" from `/usage`; on a phone it stacks above the content.
+- `web/lib/apiClient.ts`: adds the Supabase access token, uses `NEXT_PUBLIC_API_URL`, maps `{code, message}` to `ApiError` (429 adds "It resets at 1:30 pm IST on 1 Dec."), a generic message for other failures, a network message, and on 401 signs out and reloads to /signin. `web/lib/zipCheck.ts`, `web/lib/pipeline.ts` (steps and the worker-offline rule) are plain functions with tests. The Supabase client is created on first use, so the build never needs the keys. The anon key is the only Supabase key in `web/` (a new `sb_publishable_...` key can go in the same variable).
+- Tests: Vitest 37 (API client 11, zip 5, pipeline 11, consent gate and sheet 7, sign-in redirect 2, config 1); Playwright smoke 15 (Chromium, `next dev` on port 3100 with fake Supabase and API addresses, everything answered by route interception, a fake session in localStorage): every page loads with no console errors, keyboard alone reaches the consent checkbox and the enabled Upload button, the phone layout, every status page state and the delete confirm. Screenshots in `web/test-results/screens/` (not committed). The smoke test caught a real bug (switching GitHub to zip reused the URL input as the file input; fixed with keys).
+- `pnpm run check` now ends with `pnpm run test:e2e`. Setup adds `pnpm -C web run e2e:install` (Chromium into `web/node_modules`, `PLAYWRIGHT_BROWSERS_PATH=0`); CI installs Chromium with its Linux libraries before `./check.sh`. `devIndicators: false` hides Next's dev badge.
+
 ## Notes for later blocks
 
 - The API opens one connection per request (no pool): fine for one Render instance and low traffic; add a pool (psycopg_pool) if latency matters.
-- B16: the browser uploads the zip to `uploads/<user id>/<random uuid>.zip` with the user's token (supabase-js `storage.from('uploads').upload(path, file)`), then calls `POST /projects` with that `storage_path`.
+- B17: the sidebar links Interviews, Reports and Usage, and "Start interview" goes to `/interviews/new?project=<id>`: replace the placeholder pages. When a session has no current question (after a busy error), call `POST /sessions/{id}/continue`. Count bytes as well as characters for the 20,000-character bug-fix answer (the API refuses bodies over 32 KB).
+- B17: the Sessions list in the project detail panel and the project score tag need data the API doesn't return yet (sessions per project, the last score).
+- B18: in Supabase, set the Site URL and the redirect URL to `<Vercel URL>/signin`, turn on GitHub and Google providers, and set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_API_URL` in Vercel; `FRONTEND_ORIGINS` on Render must include the Vercel URL.
+- Done in B16: the browser uploads the zip to `uploads/<user id>/<random uuid>.zip` with the user's token (supabase-js `storage.from('uploads').upload(path, file)`), then calls `POST /projects` with that `storage_path`.
 - Deleting a project does not delete its zip from Storage if ingest had not finished (the worker deletes it only after a successful ingest); a queued job for a deleted project fails with "Something went wrong". Consider cleanup later.
 - `GET /sessions/{id}` never calls the LLM; the frontend calls `POST /sessions/{id}/continue` when a session has no current question (after a busy error).
 - `/sessions` responses never read `app.bugfix_tasks.expected_fix` (no grant) or `original_code` (granted, used only for judging); tests check every response.
@@ -261,8 +275,8 @@ with check (
 
 ## Next
 
-B16 Frontend A: sign-in, projects, signed upload with consent.
+B17 Frontend B: picker, interview, bug-fix, report with verdict.
 
 ## Next prompt
 
-Waiting for the user to paste the B16 prompt.
+Waiting for the user to paste the B17 prompt.

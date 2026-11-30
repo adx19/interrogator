@@ -41,10 +41,13 @@ It runs ruff (format and lint), mypy and pytest for `core/`, `api/`, `worker/` a
 
 The first run downloads the embedding model (BAAI/bge-small-en-v1.5, about 65 MB) into `.cache/models` inside the repo; later runs reuse it.
 
+No test calls Gemini unless `GEMINI_API_KEY` is set in `.env`: then one live smoke test makes a single real call (it counts against the free daily quota). CI has no key, so it is skipped there.
+
 ## Limits
 
 - The API runs on Render's free tier, which sleeps when idle: the first request after a pause can take about a minute.
 - The worker runs on the developer's PC, not on a host, so new projects are only processed while it is running.
+- All users share 400 Gemini calls a day, counted by Pacific day (Gemini's free quota resets at midnight Pacific). When they are used up, the interviewer stops until the reset.
 
 ## Maintenance
 

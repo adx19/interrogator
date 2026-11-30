@@ -15,7 +15,8 @@ Last updated: 30 Nov 2026
 | B7 Parser and chunker | Done; merged into `main` (CI green) |
 | B8 Embed and store | Done; merged into `main` (CI green) |
 | B9 Retrieval | Done; merged into `main` (CI green) |
-| B10 LLM adapter and quota | Next |
+| B10 LLM adapter and quota | Done on `block/B10-llm`; waiting for push, CI and merge |
+| B11 Question generator and grounding | Next |
 
 ## Usage log
 
@@ -25,6 +26,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B8: started 18:26 at 45%, done 18:58 at 47%.
 - B9: started 19:09 at 48%, done 19:15 at 49%.
 - End of 29 Nov: 56%.
+- B10 (30 Nov): started 09:00 at 62%, done 09:15 at (end % from the user).
 
 ## B1: what is done
 
@@ -114,8 +116,23 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
   - `search_text(conn, project_id, text, k)`: full-text search on `tsv` (english) plus a match of the text's identifier-like words on symbol and file path; a name match ranks first.
 - Real-model test on a 5-file fixture: caching, api_design, container_images, ci_cd and forms_validation each find their file at rank 1 (scores 0.649, 0.627, 0.641, 0.699, 0.574). Topics with no such code topped out at 0.48 to 0.55, so the minimum is 0.55.
 
+## B10: what is done
+
+- Decision (30 Nov): Gemini is called over plain HTTPS with the standard library (`urllib`), not the official SDK `google-genai` 3.6.1 (checked 30 Nov: it pulls google-auth, requests, httpx2, websockets, tenacity and more; Render free has 512 MB). No new library; pydantic 2.14.4 and tzdata 2026.6 (already installed) are now declared in `core/`.
+- `core/core/llm/__init__.py`: the `LLM` interface, `generate_json(system, user, response_schema)` returning a validated pydantic object, and the errors `LLMError`, `LLMResponseError` (no text, not valid JSON, or not matching the schema) and `LLMBusyError` (message "The interviewer is busy. Try again in a minute.", for B14's 503).
+- `core/core/llm/gemini.py`: `GeminiClient(consume, api_key=None, transport, sleep)`. Model `gemini-3.1-flash-lite` (stable id, checked 30 Nov), `POST https://generativelanguage.googleapis.com/v1beta/models/<model>:generateContent`, key only in the `x-goog-api-key` header (from `GEMINI_API_KEY` when not passed), 30 s timeout, redirects not followed. JSON output with `responseMimeType` and `responseJsonSchema` (the schema from the pydantic model); thought parts are left out. Thinking is left at the model's default (minimal for Flash Lite). `consume` runs before every attempt. On 429 or 503: up to 2 retries after 2 s and 4 s, or the `Retry-After` seconds when present; a `Retry-After` over 10 s gives the busy error at once. Other statuses fail at once. No error carries the key, the request or the reply, and errors are not chained (`raise ... from None` still keeps `__context__`, which held the headers, so the network error is raised outside the except block).
+- `core/core/llm/untrusted.py`: `wrap_untrusted(text)` puts text between `<<<UNTRUSTED marker>>>` and `<<<END UNTRUSTED marker>>>` lines with a fresh 32-hex-character marker per call, never one that appears in the text. `UNTRUSTED_RULE` is the shared system rule.
+- `0008_llm_quota.sql`: `app.consume_llm_call()` is a SECURITY DEFINER SQL function with `search_path = ''`, execute granted to `authenticated` only. One upsert on `app.usage` (`scope = 'global'`, day = Pacific day) adds 1 only while calls < 400 and returns the new count, or null when refused. The cap lives only there.
+- `core/core/quota.py`: `pacific_day(now)`, `next_reset(now)` (next Pacific midnight, in UTC), `QuotaExceededError(reset_at)`, and `consume_llm_call(conn)`, which raises the quota error with the reset time computed from the database's clock.
+- Tests: core 88 + 1 live test skipped without a key (15 Gemini with a fake transport and fake clock, 21 quota including both daylight-saving days of 2026, 5 untrusted), db 55 (6 quota: first call creates the Pacific day row, refused at 400, two concurrent calls at 399 give exactly one success, authenticated can execute but can't read or write `app.usage`, anon can't execute, definer with fixed search_path). No test calls Gemini unless `GEMINI_API_KEY` is set.
+
 ## Notes for later blocks
 
+- B14: run `consume_llm_call` on its own short as-user transaction (or autocommit) and commit it at once: the upsert locks the day's row until commit, so inside the request's transaction it would make every other user's LLM call wait, and a rollback would un-count a real Gemini call.
+- B14: map `LLMBusyError` to 503 with its message, `QuotaExceededError` to a quota error showing `reset_at`, and other `LLMError`s to a generic error. Never return Gemini's reply text in an error.
+- Gemini's docs (checked 30 Nov) list two kinds of 429: per-minute rate limit and daily quota. Both are retried twice, then give the busy error. The docs mention no `Retry-After` header; it is honoured if it ever appears.
+- B13: count sessions per user per Pacific day with `core.quota.pacific_day`.
+- The live smoke test (`core/tests/test_gemini.py::test_live_gemini_smoke`) has not run yet: run it once with `GEMINI_API_KEY` in `.env` to confirm the request shape (`responseJsonSchema` with pydantic's schema, the host) against the real API.
 - Supabase ships pgvector 0.8.2 on Postgres 17; the local image has 0.8.7. Use only features Supabase has.
 - Columns not marked "null" in the B2 prompt are `not null`, including `profiles.display_name` and `chunks.embedding` (a chunk is stored with its embedding).
 - `chunks.tsv` uses the `english` text search config; B9 must query with the same config.
@@ -140,8 +157,8 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 
 ## Next
 
-B10 LLM adapter and quota.
+B11 Question generator and grounding.
 
 ## Next prompt
 
-Waiting for the user to paste the B10 prompt.
+Waiting for the user to paste the B11 prompt.

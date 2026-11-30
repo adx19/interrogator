@@ -22,7 +22,8 @@ Last updated: 30 Nov 2026
 | B14 API routes, RLS as user, limits | Done; merged into `main` (CI green) |
 | B15 Bug-fix pool and judging | Done; merged into `main` (CI green) |
 | B16 Frontend A: sign-in, projects, signed upload with consent | Done; merged into `main` (CI green) |
-| B17 Frontend B: picker, interview, bug-fix, report with verdict | Next |
+| B17 Frontend B: picker, interview, bug-fix, report with verdict | Done on `block/B17-web-b`; waiting for push, CI and merge |
+| B18 Deploy | Next |
 
 ## Usage log
 
@@ -39,7 +40,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B14 (30 Nov): started 10:46 at 69%, done 10:58 at 70%.
 - B15 (30 Nov): started 11:05 at 70%, done 11:19 at 72%.
 - B16 (30 Nov): started 12:59 at 76%, done 13:18 at 82%.
-- B17 (30 Nov): started 13:42 at 82% (hard stop at 92%).
+- B17 (30 Nov): started 13:42 at 82% (hard stop at 92%), done 13:56 at (end % from the user).
 
 ## B1: what is done
 
@@ -238,11 +239,19 @@ with check (
 - Tests: Vitest 37 (API client 11, zip 5, pipeline 11, consent gate and sheet 7, sign-in redirect 2, config 1); Playwright smoke 15 (Chromium, `next dev` on port 3100 with fake Supabase and API addresses, everything answered by route interception, a fake session in localStorage): every page loads with no console errors, keyboard alone reaches the consent checkbox and the enabled Upload button, the phone layout, every status page state and the delete confirm. Screenshots in `web/test-results/screens/` (not committed). The smoke test caught a real bug (switching GitHub to zip reused the URL input as the file input; fixed with keys).
 - `pnpm run check` now ends with `pnpm run test:e2e`. Setup adds `pnpm -C web run e2e:install` (Chromium into `web/node_modules`, `PLAYWRIGHT_BROWSERS_PATH=0`); CI installs Chromium with its Linux libraries before `./check.sh`. `devIndicators: false` hides Next's dev badge.
 
+## B17: what is done
+
+- API (test-first): `GET /sessions` (optional `project_id`) returns the caller's sessions newest first: id, project id and name, role, level, status, created_at, overall % (the topic answers' weighted %, None before the first score) and verdict. `GET /sessions/{id}` now also returns project id and name, created_at, `questions_asked`, `topics` (each `{id, state}`: done, current or waiting, in asked order then the rest of the session's topic order, plus `bugfix` last when a task is attached) and, on the current question, `follow_up` (its number within the topic) and `cited` (file path and line range of each cited chunk). B13's `_topic_order` became public `topic_order` for this.
+- Web (no new libraries): `/interviews` (every session) and `/reports` (completed), rows open the interview or the report; `/interviews/new?project=<id>` (role cards with tag and topics, level cards, summary bar, the daily-limit notice with "Review last report"); `/interviews/<id>` (chat with interviewer cards, the user's answers, the neutral acknowledgement; answer box with a 4,000 counter; a four-step waiting card; Topics, "This question is about" and the one-sitting note on the right; `/continue` when there is no current question; the error with Try again on busy; Leave session with a confirm, then abandon; a leave-page warning while active; an elapsed timer); the bug-fix layout on the same route (symptom card, a monospaced editor with line numbers, Tab inserts four spaces, Escape then Tab leaves, Reset, Submit fix, 20,000 characters); `/interviews/<id>/report` (verdict banner and pills, Overall donut, Questions, Strongest and Weakest topic, By topic and By dimension bars, expandable answers with dimension chips, reasons, quotes and the flagged note, the bug fix's own %, Practise weak topics; the abandoned note without a verdict); `/usage` (three cards and recent sessions); the project panel's Sessions list.
+- `web/lib/topics.ts` holds the 21 topic labels and each role's topics; a test reads `core/core/topics.py` and fails if they differ. Per-answer % in the report is that answer's four scores out of 16 (the topic and overall % are the API's role-weighted ones).
+- Tests: Vitest 52 (picker 3, answer box and editor 6, verdict banner 3, report numbers 2, topics 1, plus B16's); Playwright 23 (B16's 11 page tests with the placeholders replaced, 12 new: interviews, reports, usage, project sessions, start, daily limit, interview with keyboard to Submit answer and the leave-page warning, leave confirm, busy, bug fix with keyboard to Submit fix, report, abandoned report). Shared fakes in `web/e2e/fakes.ts`; one test allows Chrome's own log of the faked 503.
+
 ## Notes for later blocks
 
 - The API opens one connection per request (no pool): fine for one Render instance and low traffic; add a pool (psycopg_pool) if latency matters.
-- B17: the sidebar links Interviews, Reports and Usage, and "Start interview" goes to `/interviews/new?project=<id>`: replace the placeholder pages. When a session has no current question (after a busy error), call `POST /sessions/{id}/continue`. Count bytes as well as characters for the 20,000-character bug-fix answer (the API refuses bodies over 32 KB).
-- B17: the Sessions list in the project detail panel and the project score tag need data the API doesn't return yet (sessions per project, the last score).
+- A 20,000-character bug-fix answer is limited by characters in the editor; code with many non-ASCII characters can still pass the API's 32 KB body limit and get 413 (shown as an error with Try again).
+- The project list's score tag still needs a last score per project from the API (not added; the panel's Sessions list shows each session's %).
+- `GET /sessions` does not mark idle sessions abandoned (opening one does), so the list can show an idle session as in progress until it is opened.
 - B18: in Supabase, set the Site URL and the redirect URL to `<Vercel URL>/signin`, turn on GitHub and Google providers, and set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_API_URL` in Vercel; `FRONTEND_ORIGINS` on Render must include the Vercel URL.
 - Done in B16: the browser uploads the zip to `uploads/<user id>/<random uuid>.zip` with the user's token (supabase-js `storage.from('uploads').upload(path, file)`), then calls `POST /projects` with that `storage_path`.
 - Deleting a project does not delete its zip from Storage if ingest had not finished (the worker deletes it only after a successful ingest); a queued job for a deleted project fails with "Something went wrong". Consider cleanup later.
@@ -276,8 +285,8 @@ with check (
 
 ## Next
 
-B17 Frontend B: picker, interview, bug-fix, report with verdict.
+B18 Deploy.
 
 ## Next prompt
 
-Waiting for the user to paste the B17 prompt.
+Waiting for the user to paste the B18 prompt.

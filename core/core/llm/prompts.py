@@ -243,7 +243,7 @@ def judge_retry_note(problem: str, dimension: str = "") -> str:
 
 
 # The bug-fix judge: a separate prompt and version.
-BUGFIX_PROMPT_VERSION = "bugfix-1"
+BUGFIX_PROMPT_VERSION = "bugfix-2"
 
 BUGFIX_ANCHORS = {
     "correctness": (
@@ -253,9 +253,10 @@ BUGFIX_ANCHORS = {
         " original."
     ),
     "specificity": (
-        "0 = the function was rewritten or replaced; 1 = large unrelated changes around"
-        " the fix; 2 = the fix plus a few unrelated edits; 3 = only the faulty part"
-        " changed, with small harmless edits; 4 = only the faulty part changed."
+        "0 = nothing was changed, or the function was rewritten or replaced; 1 = large"
+        " unrelated changes around the fix; 2 = the fix plus a few unrelated edits;"
+        " 3 = only the faulty part changed, with small harmless edits; 4 = only the"
+        " faulty part changed."
     ),
     "trade_offs": (
         "0 = the function no longer does what it was for; 1 = its intent is kept but"

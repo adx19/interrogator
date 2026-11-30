@@ -385,7 +385,7 @@ def test_bugfix_judge_wraps_the_submission_and_shows_both_versions() -> None:
 def test_bugfix_prompt_has_its_own_version_and_anchors() -> None:
     system = bugfix_system()
 
-    assert BUGFIX_PROMPT_VERSION == "bugfix-1"
+    assert BUGFIX_PROMPT_VERSION == "bugfix-2"
     assert set(BUGFIX_ANCHORS) == set(DIMENSIONS)
     for anchor in BUGFIX_ANCHORS.values():
         assert anchor in system
@@ -452,3 +452,9 @@ def test_live_bugfix_scores(capsys: pytest.CaptureFixture[str]) -> None:
     assert sum(s.score for s in results["restored"].scores.values()) >= 12
     assert results["rewrite"].scores["specificity"].score <= 1
     assert results["unchanged"].scores["correctness"].score == 0
+
+
+def test_unchanged_submissions_score_zero_on_specificity() -> None:
+    assert BUGFIX_ANCHORS["specificity"].startswith(
+        "0 = nothing was changed, or the function was rewritten or replaced;"
+    )

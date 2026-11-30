@@ -15,6 +15,7 @@ py -3.12 -m venv .venv
 npm install -g corepack@0.36.0
 corepack enable
 pnpm -C web install --frozen-lockfile
+pnpm -C web run e2e:install   # Chromium for the smoke test, inside web/node_modules
 ```
 
 Start:
@@ -37,7 +38,7 @@ docker compose up -d
 ./check.sh
 ```
 
-It runs ruff (format and lint), mypy and pytest for `core/`, `api/`, `worker/` and `db/` (the `db/` tests use the local Postgres and `DATABASE_URL` from `.env`), then `pnpm -C web run check` (Prettier, ESLint, TypeScript, Vitest and a production build). GitHub Actions runs the same script on every push and pull request.
+It runs ruff (format and lint), mypy and pytest for `core/`, `api/`, `worker/` and `db/` (the `db/` tests use the local Postgres and `DATABASE_URL` from `.env`), then `pnpm -C web run check` (Prettier, ESLint, TypeScript, Vitest, a production build and a Playwright smoke test of every page, with the API and Supabase faked in the browser). GitHub Actions runs the same script on every push and pull request.
 
 The first run downloads the embedding model (BAAI/bge-small-en-v1.5, about 65 MB) into `.cache/models` inside the repo; later runs reuse it.
 
@@ -82,3 +83,7 @@ Supabase dashboard: never add the app schema to the API's exposed schemas. The b
 - Export the Supabase database before big changes.
 
 Next.js telemetry is turned off in the web scripts (`NEXT_TELEMETRY_DISABLED=1`).
+
+## Credits
+
+Fonts: Inter and JetBrains Mono, both under the SIL Open Font License 1.1, downloaded by `next/font` at build time and served with the app (no font files in the repo, no requests to Google from the browser).

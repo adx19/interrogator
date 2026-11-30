@@ -41,6 +41,8 @@ jobs:
           .venv/bin/python -m pip install --no-cache-dir -c constraints.txt -e "./core[dev]" -e "./api[dev]" -e "./worker[dev]" -e "./db[dev]"
       - name: Install web packages
         run: pnpm -C web install --frozen-lockfile
+      - name: Install Chromium for the smoke test
+        run: PLAYWRIGHT_BROWSERS_PATH=0 pnpm -C web exec playwright install --with-deps chromium
       - name: Cache the embedding model
         uses: actions/cache@v6.1.0
         with:

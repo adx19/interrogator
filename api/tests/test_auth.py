@@ -115,8 +115,18 @@ def _calls(dependant: Dependant) -> Iterator[Callable[..., Any] | None]:
         yield from _calls(dependency)
 
 
+def all_routes(routes: list[Any]) -> Iterator[APIRoute]:
+    """Every APIRoute, also those inside included routers (FastAPI wraps each included
+    router in one entry that holds the original router)."""
+    for route in routes:
+        if isinstance(route, APIRoute):
+            yield route
+        elif (inner := getattr(route, "original_router", None)) is not None:
+            yield from all_routes(inner.routes)
+
+
 def test_every_route_except_health_requires_auth() -> None:
-    routes = [route for route in app.routes if isinstance(route, APIRoute)]
+    routes = list(all_routes(app.routes))
     unguarded = [
         route.path
         for route in routes

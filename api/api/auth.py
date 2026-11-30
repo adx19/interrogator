@@ -12,6 +12,8 @@ from api.errors import ApiError
 
 # Asymmetric keys only: tokens signed with the legacy shared secret (HS256) are rejected.
 ALGORITHMS = ["ES256", "RS256"]
+# At most one forced JWKS refetch per 30 seconds, however many unknown key ids arrive.
+JWKS_COOLDOWN_SECONDS = 30
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -24,7 +26,12 @@ def issuer() -> str:
 def get_jwks_client() -> jwt.PyJWKClient:
     # Keys stay in memory for 5 minutes (Supabase asks apps not to cache them longer
     # than 10); a token with an unknown key id triggers one refetch.
-    return jwt.PyJWKClient(f"{issuer()}/.well-known/jwks.json", lifespan=300, timeout=5)
+    return jwt.PyJWKClient(
+        f"{issuer()}/.well-known/jwks.json",
+        lifespan=300,
+        timeout=5,
+        cooldown_duration=JWKS_COOLDOWN_SECONDS,
+    )
 
 
 def unauthorized() -> ApiError:

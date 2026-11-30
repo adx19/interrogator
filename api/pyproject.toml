@@ -28,5 +28,5 @@ packages = ["api"]
 
 [tool.mypy]
 strict = true
-# setuptools editable installs use an import hook mypy can't follow; point it at db/.
-mypy_path = "../db"
+# setuptools editable installs use an import hook mypy can't follow; point it at core/ and db/.
+mypy_path = "../core,../db"

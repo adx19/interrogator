@@ -6,6 +6,7 @@ from collections.abc import Iterator
 from typing import Annotated, Any
 
 import psycopg
+from core.interview.session import UserDB
 from fastapi import Depends
 from psycopg.rows import TupleRow
 
@@ -24,3 +25,15 @@ def user_db(
             (json.dumps(claims),),
         )
         yield conn
+
+
+def user_session(
+    claims: Annotated[dict[str, Any], Depends(require_user)],
+) -> Iterator[UserDB]:
+    """An autocommit connection for routes that run their own short transactions
+    (UserDB.transaction), so no transaction is open while the LLM works and every
+    write is committed before the response is built."""
+    with psycopg.connect(
+        os.environ["DATABASE_URL"], autocommit=True, connect_timeout=5
+    ) as conn:
+        yield UserDB(conn, claims)

@@ -167,6 +167,37 @@ def test_valid_question_passes() -> None:
             "hint",
         ),
         (
+            "How does create_project check the limit, and what happens when it fails?",
+            [11],
+            TOPIC.id,
+            "double_question",
+        ),
+        (
+            "How does create_project check the limit, and how is the count stored?",
+            [11],
+            TOPIC.id,
+            "double_question",
+        ),
+        (
+            "Why does create_project call check_daily_limit, and why not after saving?",
+            [11, 12],
+            TOPIC.id,
+            "double_question",
+        ),
+        (
+            "What does create_project do at the limit and why is that safe for users?",
+            [11],
+            TOPIC.id,
+            "double_question",
+        ),
+        (
+            "How does create_project handle the limit, and would you change it today?",
+            [11],
+            TOPIC.id,
+            "double_question",
+        ),
+        ("How does create_project " + "x" * 221 + " work?", [11], TOPIC.id, "length"),
+        (
             "Does create_project check the daily limit before it saves the new row?",
             [11],
             TOPIC.id,
@@ -207,6 +238,23 @@ def test_valid_question_passes() -> None:
 )
 def test_each_rejection_rule(text: str, ids: list[int], topic: str, code: str) -> None:
     assert validate_question(question(text, ids, topic), TOPIC, CHUNKS) == code
+
+
+def test_250_characters_is_the_longest_accepted() -> None:
+    text = "How does create_project " + "x" * 220 + " work?"
+    assert len(text) == 250
+    assert validate_question(question(text), TOPIC, CHUNKS) is None
+
+
+def test_prompt_asks_for_one_thing_without_naming_the_expected_point() -> None:
+    system = question_system("backend", "junior")
+
+    assert (
+        "Ask one thing only. Do not name the trade-off, technique or property you"
+        " expect the candidate to bring up; let them raise it."
+    ) in system
+    assert "20 to 250 characters" in system
+    assert PROMPT_VERSION == "questions-2"
 
 
 def test_bad_question_is_regenerated_with_the_reason() -> None:

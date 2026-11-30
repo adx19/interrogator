@@ -6,7 +6,7 @@ from core.llm.untrusted import UNTRUSTED_RULE, wrap_untrusted
 from core.rag import RetrievedChunk
 from core.topics import Topic
 
-PROMPT_VERSION = "questions-1"
+PROMPT_VERSION = "questions-2"
 
 ROLE_LABELS = {
     "backend": "backend",
@@ -42,11 +42,12 @@ _OPENERS_TEXT = ", ".join(OPEN_OPENERS[:-1]) + " or " + OPEN_OPENERS[-1]
 # Why the validator rejected a question; sent back to the model on the next attempt.
 REJECTIONS = {
     "malformed": "the reply did not match the JSON schema.",
-    "length": "it must be 20 to 400 characters.",
+    "length": "it must be 20 to 250 characters.",
     "options": "it listed answer options.",
     "or_choice": 'it offered a choice joined by "or".',
     "list": "it listed approaches to choose from.",
     "hint": "it gave examples or hints.",
+    "double_question": "it asked more than one thing.",
     "one_question": "it must be one sentence with one question and no line breaks.",
     "yes_no": "it was a yes/no question.",
     "not_open": f"it must start with {_OPENERS_TEXT}.",
@@ -66,7 +67,8 @@ Rules for the question:
 - Cite the ids of the 1 to 3 chunks the question is about, and set topic_id to the topic id you are given.
 - Start with {_OPENERS_TEXT}. Never ask a yes/no question.
 - Never offer answer options, choices joined by "or", lists of approaches, examples or hints about the expected answer.
-- One sentence, 20 to 400 characters, no line breaks.
+- Ask one thing only. Do not name the trade-off, technique or property you expect the candidate to bring up; let them raise it.
+- One sentence, 20 to 250 characters, no line breaks.
 
 {UNTRUSTED_RULE}"""
 

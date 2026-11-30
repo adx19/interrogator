@@ -26,7 +26,7 @@ from core.topics import TOPICS, Topic
 
 MAX_ATTEMPTS = 3  # the first try and up to 2 regenerations, each a quota-checked call
 MIN_LENGTH = 20
-MAX_LENGTH = 400
+MAX_LENGTH = 250
 YES_NO_OPENERS = {
     "is",
     "are",
@@ -44,6 +44,12 @@ _OPTION = re.compile(r"(?:^|[\s:])\(?(?:[A-Da-d]|\d{1,2})[).](?=\s)")
 _OR = re.compile(r"\bor\b", re.IGNORECASE)
 _ITEM = r"[\w.`'-]+(?: [\w.`'-]+)?"
 _LIST = re.compile(rf"{_ITEM}, {_ITEM}, (?:and |or )?{_ITEM}")
+# A second question joined on: ", and what ...", "and why ...", ", and would you ...".
+_DOUBLE = re.compile(
+    r"\band (?:also )?"
+    r"(?:what|how|why|when|where|which|who|would|could|should|can|do|does|did)\b",
+    re.IGNORECASE,
+)
 _HINT = re.compile(
     r"\b(?:such as|for example|for instance|e\.g\.|i\.e\.)", re.IGNORECASE
 )
@@ -116,6 +122,8 @@ def validate_question(
         return "yes_no"
     if not any(re.match(rf"{opener}\b", text) for opener in OPEN_OPENERS):
         return "not_open"
+    if _DOUBLE.search(text):
+        return "double_question"
     if any(chunk_id not in by_id for chunk_id in question.cited_chunk_ids):
         return "unknown_chunk"
     if question.topic_id != topic.id:

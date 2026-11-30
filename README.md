@@ -44,10 +44,28 @@ The first run downloads the embedding model (BAAI/bge-small-en-v1.5, about 65 MB
 
 No test calls Gemini unless both `RUN_LIVE_TESTS=1` and `GEMINI_API_KEY` are set in `.env`; then `./check.sh` also runs the live Gemini tests, which make real calls against the free daily quota. CI sets neither, so they are skipped there.
 
+## Deploy
+
+Free tiers only, step by step in [docs/deploy.md](docs/deploy.md):
+
+- `web/` on **Vercel** (root directory `web`). Variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_API_URL`, `ENABLE_EXPERIMENTAL_COREPACK`.
+- `api/` on **Render** (free web service, built from the repo root, start `uvicorn api.main:app --host 0.0.0.0 --port $PORT`, health check `/health`). Variables: `PYTHON_VERSION`, `DATABASE_URL` (Supabase transaction pooler), `SUPABASE_URL`, `GEMINI_API_KEY`, `FRONTEND_ORIGINS`.
+- Database, sign-in and uploads on **Supabase** (free project).
+- `worker/` in **Docker on the developer's PC**, with its settings in the gitignored `.env.supabase` (`DATABASE_URL` for the Supabase session pooler, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`):
+
+  ```bash
+  docker compose --profile worker up -d --build worker   # start; restarts on its own
+  docker compose --profile worker logs -f worker         # watch
+  docker compose --profile worker stop worker            # stop
+  ```
+
+Pushing `main` deploys both hosts; there is no deploy step in CI.
+
 ## Limits
 
-- The API runs on Render's free tier, which sleeps when idle: the first request after a pause can take about a minute.
+- The API runs on Render's free tier, which sleeps after 15 minutes without traffic: the first request after a pause can take about a minute.
 - The worker runs on the developer's PC, not on a host, so new projects are only processed while it is running.
+- Supabase's free plan pauses a project after a period without activity: resume it in the dashboard before a demo. Its built-in email sends at most 2 sign-in emails an hour.
 - All users share 400 Gemini calls a day, counted by Pacific day (Gemini's free quota resets at midnight Pacific). When they are used up, the interviewer stops until the reset.
 
 ## Maintenance
@@ -71,7 +89,7 @@ No test calls Gemini unless both `RUN_LIVE_TESTS=1` and `GEMINI_API_KEY` are set
 
 ### How to deploy
 
-Pushing `main` deploys `web/` to Vercel and `api/` to Render once both are connected to the repo. Secrets go in each host's environment settings, never in the repo; `.env.example` lists the names.
+Pushing `main` deploys `web/` to Vercel and `api/` to Render once both are connected to the repo (setup in [docs/deploy.md](docs/deploy.md)). Secrets go in each host's environment settings and in the gitignored `.env.supabase`, never in the repo; `.env.example` lists the local names. A new migration is applied to Supabase with the runner (`python -m db.migrate`, no `--local`) using the session pooler string. After a change to `worker/` or `core/`, rebuild the worker: `docker compose --profile worker up -d --build worker`.
 
 Supabase dashboard: never add the app schema to the API's exposed schemas. The browser uses Supabase only for Auth and Storage; all data goes through our API.
 
@@ -79,7 +97,7 @@ Supabase dashboard: never add the app schema to the API's exposed schemas. The b
 
 - `./check.sh` passes and CI is green on GitHub.
 - `git status` shows only the files you meant to change.
-- After a deploy: the API's `/health` returns `{"status": "ok"}` and the web home page loads.
+- After a deploy: the API's `/health` returns `{"status": "ok"}`, its `/docs` returns 404, and the web sign-in page loads.
 - Export the Supabase database before big changes.
 
 Next.js telemetry is turned off in the web scripts (`NEXT_TELEMETRY_DISABLED=1`).

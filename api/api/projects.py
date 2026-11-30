@@ -25,7 +25,9 @@ MAX_PROJECTS = (
 _UPLOAD = re.compile(r"([0-9a-f-]{36})/([0-9a-f-]{36})\.zip")
 _COLUMNS = (
     "id, name, source_type, source_url, commit_sha, status, error, files_kept,"
-    " files_skipped, secret_files_skipped, secrets_redacted, created_at"
+    " files_skipped, secret_files_skipped, secrets_redacted, created_at,"
+    # Counted through RLS like everything else; 0 until the project is ready.
+    " (select count(*) from app.chunks c where c.project_id = projects.id) as chunks"
 )
 
 

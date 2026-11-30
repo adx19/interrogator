@@ -183,3 +183,20 @@ def test_older_projects_count_toward_the_total_but_not_today(
 
     assert github(client, user).status_code == 202  # 5th in total, 1st today
     assert github(client, user, "octo/more").status_code == 409  # 6th in total
+
+
+def test_projects_include_their_chunk_count(
+    client: TestClient, database_url: str
+) -> None:
+    user = add_user(database_url)
+    project = add_ready_project(database_url, user)  # one chunk per backend topic: 5
+    fresh = github(client, user).json()
+
+    one = client.get(f"/projects/{project}", headers=auth(user)).json()
+    listed = {
+        p["id"]: p["chunks"] for p in client.get("/projects", headers=auth(user)).json()
+    }
+
+    assert one["chunks"] == 5
+    assert listed == {str(project): 5, fresh["id"]: 0}
+    assert fresh["chunks"] == 0

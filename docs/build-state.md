@@ -23,7 +23,7 @@ Last updated: 30 Nov 2026
 | B15 Bug-fix pool and judging | Done; merged into `main` (CI green) |
 | B16 Frontend A: sign-in, projects, signed upload with consent | Done; merged into `main` (CI green) |
 | B17 Frontend B: picker, interview, bug-fix, report with verdict | Done; merged into `main` (CI green) |
-| B18 Deploy | Next |
+| B18 Deploy | Code done on `block/B18-deploy`; waiting for push and merge, then the dashboard steps and the live smoke test |
 
 ## Usage log
 
@@ -41,6 +41,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B15 (30 Nov): started 11:05 at 70%, done 11:19 at 72%.
 - B16 (30 Nov): started 12:59 at 76%, done 13:18 at 82%.
 - B17 (30 Nov): started 13:42 at 82% (hard stop at 92%), done 13:56 at 85%.
+- B18 (30 Nov): started 19:40 at 87% (hard stop at 97%); code done 19:49, live steps pending.
 
 ## B1: what is done
 
@@ -198,7 +199,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - No connection pool and no new library (one Render instance, low traffic): a later improvement.
 - Tests: api 62 (projects 18, sessions 13, HTTP 16, plus the earlier 15), db 61 (6 new usage tests).
 
-### Storage policy for B18 (not applied locally)
+### Storage policy for B18 (superseded: use docs/deploy.md, which uses the docs' `auth.jwt() ->> 'sub'` form)
 
 Run in the Supabase SQL editor at B18. The bucket is private, 50 MB (50 x 1024 x 1024 bytes, the worker's limit), zip only; users may only create objects in their own folder; the worker reads and deletes with the service key, which bypasses these policies.
 
@@ -246,6 +247,13 @@ with check (
 - `web/lib/topics.ts` holds the 21 topic labels and each role's topics; a test reads `core/core/topics.py` and fails if they differ. Per-answer % in the report is that answer's four scores out of 16 (the topic and overall % are the API's role-weighted ones).
 - Tests: Vitest 52 (picker 3, answer box and editor 6, verdict banner 3, report numbers 2, topics 1, plus B16's); Playwright 23 (B16's 11 page tests with the placeholders replaced, 12 new: interviews, reports, usage, project sessions, start, daily limit, interview with keyboard to Submit answer and the leave-page warning, leave confirm, busy, bug fix with keyboard to Submit fix, report, abandoned report). Shared fakes in `web/e2e/fakes.ts`; one test allows Chrome's own log of the faked 503.
 
+## B18: what is done (code; the live part waits for the dashboards)
+
+- Connections (checked 30 Nov in Supabase's and psycopg's docs): the worker and the migration runner use Supabase's session pooler (port 5432, IPv4, keeps a session), the API on Render uses the transaction pooler (port 6543, IPv4, for many short connections). The direct connection is IPv6 only on the free plan and Render can't reach IPv6. The transaction pooler can't keep prepared statements, so both API connections pass `prepare_threshold=None` (test-first: a test checks both).
+- `worker/Dockerfile`: `python:3.12.16-slim-trixie`, the repo layout under `/app` (editable installs, so the model cache is `/app/.cache`), user `worker` (uid 10001), `python -m worker`. `.dockerignore` keeps `.env*`, `.venv`, `.git`, caches, tests and the other packages out of the image. `docker-compose.yml` adds a `worker` service under the profile `worker` (so `docker compose up -d` still starts only the local database), built as `interrogator-worker`, reading `.env.supabase`, `restart: unless-stopped`, the `models` volume at `/app/.cache`. Image checked: builds, runs as uid 10001, imports the worker, cache writable (523 MB).
+- `docs/deploy.md`: the numbered Supabase, Render, Vercel and worker steps and the live smoke test. The Storage policy now uses `(select auth.jwt() ->> 'sub')`, the form in Supabase's docs, instead of `auth.uid()` (same value). README: a Deploy section, the worker's start, watch and stop commands, and the limits (Render free sleeps after 15 minutes, the worker runs on the PC, Supabase free pauses, 2 sign-in emails an hour).
+- Render settings: root directory empty, build `pip install --no-cache-dir -c constraints.txt ./core ./api`, start `uvicorn api.main:app --host 0.0.0.0 --port $PORT`, health check `/health`, `PYTHON_VERSION=3.12.16` (Render's default is now 3.14). Vercel: root `web`, Next.js, `ENABLE_EXPERIMENTAL_COREPACK=1` so the build uses pnpm 12.23.0 from `packageManager` (without it Vercel picks pnpm 9 or 10 from the lockfile); Node 26 is available.
+
 ## Notes for later blocks
 
 - The API opens one connection per request (no pool): fine for one Render instance and low traffic; add a pool (psycopg_pool) if latency matters.
@@ -285,8 +293,8 @@ with check (
 
 ## Next
 
-B18 Deploy.
+B18 live part: push and merge, the dashboard steps in docs/deploy.md, then the live smoke test.
 
 ## Next prompt
 
-Waiting for the user to paste the B18 prompt.
+B18 is in progress (no new prompt needed).

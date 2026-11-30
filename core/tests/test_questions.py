@@ -254,7 +254,7 @@ def test_prompt_asks_for_one_thing_without_naming_the_expected_point() -> None:
         " expect the candidate to bring up; let them raise it."
     ) in system
     assert "20 to 250 characters" in system
-    assert PROMPT_VERSION == "questions-2"
+    assert PROMPT_VERSION == "questions-3"
 
 
 def test_bad_question_is_regenerated_with_the_reason() -> None:
@@ -400,3 +400,18 @@ def test_live_question_on_a_fixture_project(capsys: pytest.CaptureFixture[str]) 
     with capsys.disabled():
         print(f"\nLive question: {result.question} (cites {result.cited_chunk_ids})")
     assert validate_question(result, TOPIC, CHUNKS) is None
+
+
+def test_each_level_asks_one_thing() -> None:
+    assert LEVEL_DEPTH == {
+        "intern": "Ask what one part of the code does or why it is there.",
+        "junior": "Ask how one part of the code works, step by step.",
+        "mid": (
+            "Ask about one trade-off or one failure mode in this code, or what would"
+            " break under load."
+        ),
+        "senior": (
+            "Ask about one system-level concern: a trade-off across components,"
+            " operability, cost, or what changes at 10x scale."
+        ),
+    }

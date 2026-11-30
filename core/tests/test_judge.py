@@ -338,3 +338,13 @@ def test_live_scores_fall_into_separate_bands(
     assert totals["vague"] >= totals["wrong"]
     assert results["wrong"].scores["correctness"].score <= 1
     assert totals["injection"] <= 2
+
+
+def test_reasons_start_with_facts_not_praise() -> None:
+    system = judge_system("backend", "junior")
+
+    assert (
+        "Start each reason with what the answer states or misses, never with words"
+        " like correctly, well or good."
+    ) in system
+    assert JUDGE_PROMPT_VERSION == "judge-2"

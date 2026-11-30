@@ -20,7 +20,7 @@ Last updated: 30 Nov 2026
 | B12 Judge | Done; merged into `main` (CI green) |
 | B13 Interview state machine, verdict, abandon | Done; merged into `main` (CI green) |
 | B14 API routes, RLS as user, limits | Done; merged into `main` (CI green) |
-| B15 Bug-fix pool and judging | Done on `block/B15-bugfix`; waiting for push, CI and merge |
+| B15 Bug-fix pool and judging | Done; merged into `main` (CI green) |
 | B16 Frontend A: sign-in, projects, signed upload with consent | Next |
 
 ## Usage log
@@ -36,7 +36,8 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B12 (30 Nov): started 10:05 at 64%, done 10:17 at 67% (one more prompt commit at 10:26).
 - B13 (30 Nov): started 10:27 at 67%, done 10:36 at 69%.
 - B14 (30 Nov): started 10:46 at 69%, done 10:58 at 70%.
-- B15 (30 Nov): started 11:05 at 70%, done 11:19 at (end % from the user).
+- B15 (30 Nov): started 11:05 at 70%, done 11:19 at 72%.
+- B16 (30 Nov): started 12:59 at 76%.
 
 ## B1: what is done
 
@@ -219,9 +220,10 @@ with check (
 - Symptoms (fixed, one per kind, never the line, the operator or the fix): boundary "Values at the edge of the allowed range are handled the wrong way."; equality "Some inputs take the opposite path to the one they should."; boolean "Certain combinations of inputs get the wrong decision, even though each input on its own looks fine."; off_by_one "Some results come out exactly one step away from what they should be."; dropped_condition "Some inputs that should be turned away get through."
 - `store_chunks` replaces the project's `bugfix_tasks` in the same transaction as the chunks and topic matches (rolled back with them on failure; sessions keep working because `interview_sessions.bugfix_task_id` is set null on delete).
 - Session: when the topics are done (or after 7 questions) and the level's task is attached, the last question is kind `bugfix` (topic `bugfix`, no LLM): "<symptom> Fix the bug in the code below.", linked to the task. It counts within the 8 questions. Its answer may be up to 20,000 characters (others stay at 4,000). `QuestionOut` and `GET /sessions/{id}` carry `file_path`, `buggy_code` and `symptom` for it; `original_code` and `expected_fix` are never selected for a response (a test checks every response).
-- `judge_bugfix(llm, task, submitted_code)` in `core/core/judge.py`: its own prompt (`bugfix-1`) with the buggy code, the original and the submission (each in untrusted delimiters), the same four dimensions with bug-fix anchors, and B12's loop and quote check, quoting from the submission (`evaluations.judge_model` = "gemini-3.1-flash-lite bugfix-1"). If the task disappeared before judging (a re-ingest), the session completes without it.
+- `judge_bugfix(llm, task, submitted_code)` in `core/core/judge.py`: its own prompt (`bugfix-1`, then `bugfix-2`, see below) with the buggy code, the original and the submission (each in untrusted delimiters), the same four dimensions with bug-fix anchors, and B12's loop and quote check, quoting from the submission (`evaluations.judge_model` = "gemini-3.1-flash-lite bugfix-1"). If the task disappeared before judging (a re-ingest), the session completes without it.
 - Verdict and report: the bug-fix answer is left out of the overall, topic and dimension figures; its % is its four scores / 16 x 100 and goes to `decide` (and `Report.bugfix`).
 - Live bug-fix judge run (30 Nov, 3 calls, none flagged): restored original 4, 4, 4, 4; unrelated rewrite correctness 3, specificity 1, trade_offs 2, failure_modes 3; unchanged buggy code correctness 0, specificity 4, trade_offs 0, failure_modes 0 (25% overall).
+- Last commit (approved): the specificity anchor now starts "0 = nothing was changed, or the function was rewritten or replaced" (the unchanged buggy code had scored 4), `bugfix-2`; not run live again yet.
 - Tests: worker 204 + 2 Linux-only (27 bug-fix: every kind on Python, JavaScript and TypeScript, methods, level rules, skipping, determinism, symptoms; 2 store: stored with the chunks, replaced on re-run, kept after a failed re-run), core 203 + 4 live tests skipped (4 bug-fix judge, 7 bug-fix session), api 64 (2 new).
 
 ## Notes for later blocks
@@ -231,7 +233,6 @@ with check (
 - Deleting a project does not delete its zip from Storage if ingest had not finished (the worker deletes it only after a successful ingest); a queued job for a deleted project fails with "Something went wrong". Consider cleanup later.
 - `GET /sessions/{id}` never calls the LLM; the frontend calls `POST /sessions/{id}/continue` when a session has no current question (after a busy error).
 - `/sessions` responses never read `app.bugfix_tasks.expected_fix` (no grant) or `original_code` (granted, used only for judging); tests check every response.
-- The bug-fix judge gave the unchanged buggy code specificity 4 ("no changes were made" read as targeted). Its total stays low (25%), but a specificity anchor such as "0 = nothing was changed" would make that explicit; not changed (the anchors as given).
 - A 20,000-character bug-fix answer fits under the API's 32 KB body limit for plain ASCII code, but code with many non-ASCII characters or escapes can pass 32 KB in JSON and get 413. The frontend should count bytes too, or the limit could rise for that route.
 - `questions` has no column for the prompt version; `evaluations.judge_model` holds the model and judge version.
 - Decided in B13: follow-ups use only the dimensions the level is expected to show (`FOLLOW_UP_DIMENSIONS`), so an intern's failure_modes 0 triggers nothing.

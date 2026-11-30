@@ -12,12 +12,18 @@ from psycopg.rows import TupleRow
 
 from api.auth import require_user
 
+# On Render the API reaches Supabase through its transaction pooler, which can't keep
+# prepared statements between transactions: psycopg must never prepare any
+# (prepare_threshold=None on every connection).
+
 
 def user_db(
     claims: Annotated[dict[str, Any], Depends(require_user)],
 ) -> Iterator[psycopg.Connection[TupleRow]]:
     """One transaction per request: committed if the route succeeds, rolled back if not."""
-    with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5) as conn:
+    with psycopg.connect(
+        os.environ["DATABASE_URL"], connect_timeout=5, prepare_threshold=None
+    ) as conn:
         conn.execute("set local role authenticated")
         conn.execute(
             "select set_config('request.jwt.claims', %s, true),"
@@ -34,6 +40,9 @@ def user_session(
     (UserDB.transaction), so no transaction is open while the LLM works and every
     write is committed before the response is built."""
     with psycopg.connect(
-        os.environ["DATABASE_URL"], autocommit=True, connect_timeout=5
+        os.environ["DATABASE_URL"],
+        autocommit=True,
+        connect_timeout=5,
+        prepare_threshold=None,
     ) as conn:
         yield UserDB(conn, claims)

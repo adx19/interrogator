@@ -1,0 +1,367 @@
+// Fakes for the smoke tests: the API and Supabase answered by route interception, a
+// signed-in session in localStorage, and a console-error collector. Nothing leaves the machine.
+import { type Page, type Route, expect, test } from "@playwright/test";
+
+const API = "http://api.test";
+const SUPABASE = "https://test-project.supabase.co";
+export const SHOTS = "test-results/screens";
+
+const CORS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "authorization, content-type",
+  "access-control-allow-methods": "GET, POST, DELETE",
+};
+
+const minutesAgo = (minutes: number) =>
+  new Date(Date.now() - minutes * 60_000).toISOString();
+
+const project = (
+  id: string,
+  name: string,
+  status: string,
+  extra: object = {},
+) => ({
+  id,
+  name,
+  source_type: "github",
+  source_url: `https://github.com/octo/${name}`,
+  commit_sha: null,
+  status,
+  error: null,
+  files_kept: 0,
+  files_skipped: 0,
+  secret_files_skipped: 0,
+  secrets_redacted: 0,
+  created_at: minutesAgo(1),
+  chunks: 0,
+  ...extra,
+});
+
+export const PROJECTS = [
+  project("p-ready", "shop-api", "ready", {
+    commit_sha: "0123456789abcdef0123456789abcdef01234567",
+    files_kept: 54,
+    files_skipped: 7,
+    secret_files_skipped: 1,
+    secrets_redacted: 3,
+    chunks: 298,
+    created_at: "2026-11-28T09:00:00+00:00",
+  }),
+  project("p-embedding", "portfolio", "embedding", {
+    commit_sha: "89abcdef0123456789abcdef0123456789abcdef",
+    files_kept: 12,
+    files_skipped: 2,
+  }),
+  project("p-failed", "old-blog", "failed", {
+    error: "This repository was not found or is private.",
+    created_at: "2026-11-27T09:00:00+00:00",
+  }),
+  project("p-queued", "notes-app", "queued", {
+    source_type: "zip",
+    source_url: null,
+    created_at: minutesAgo(10),
+  }),
+];
+
+const summary = (
+  id: string,
+  status: string,
+  overall: number | null,
+  verdict: string | null,
+) => ({
+  id,
+  project_id: "p-ready",
+  project_name: "shop-api",
+  role: "backend",
+  level: "mid",
+  status,
+  created_at: "2026-11-30T09:00:00+00:00",
+  overall,
+  verdict,
+});
+
+export const SESSIONS = [
+  summary("s-active", "active", 62.5, null),
+  summary("s-done", "completed", 78.1, "pass"),
+  summary("s-gone", "abandoned", 40, null),
+];
+
+const QUESTION = {
+  id: "q2",
+  position: 2,
+  kind: "standard",
+  topic: "caching",
+  text: "How does app/cache.py decide when a cached project list is stale?",
+  file_path: null,
+  buggy_code: null,
+  symptom: null,
+  follow_up: null,
+  cited: [{ file_path: "app/cache.py", start_line: 12, end_line: 40 }],
+};
+
+const BUGFIX = {
+  id: "q8",
+  position: 8,
+  kind: "bugfix",
+  topic: "bugfix",
+  text: "Some inputs that should be turned away get through. Fix the bug in the code below.",
+  file_path: "app/limits.py",
+  buggy_code:
+    "def can_create(today, total):\n    if today < 5:\n        return True\n    return False",
+  symptom: "Some inputs that should be turned away get through.",
+  follow_up: null,
+  cited: [],
+};
+
+const state = (
+  id: string,
+  status: string,
+  question: object | null,
+  extra: object = {},
+) => ({
+  id,
+  project_id: "p-ready",
+  project_name: "shop-api",
+  created_at: minutesAgo(7),
+  questions_asked: 2,
+  topics: [
+    { id: "api_design", state: "done" },
+    { id: "caching", state: "current" },
+    { id: "failure_handling", state: "waiting" },
+    { id: "bugfix", state: "waiting" },
+  ],
+  role: "backend",
+  level: "mid",
+  status,
+  verdict: null,
+  verdict_reason: null,
+  question,
+  ...extra,
+});
+
+const scores = (c: number, s: number, t: number, f: number) => ({
+  correctness: {
+    score: c,
+    reason: "Names the row lock but not when it is released.",
+    quote: "It locks the row",
+  },
+  specificity: {
+    score: s,
+    reason: "Points at claim in core/queue.py.",
+    quote: "It locks the row",
+  },
+  trade_offs: {
+    score: t,
+    reason: "Does not weigh skipping against waiting.",
+    quote: "",
+  },
+  failure_modes: {
+    score: f,
+    reason: "Misses a worker dying mid-job.",
+    quote: "",
+  },
+});
+
+const report = (
+  status: string,
+  verdict: string | null,
+  reason: string | null,
+  answered = 2, // a running session's report holds only the answered questions
+) => ({
+  status,
+  overall: 78.1,
+  topics: { api_design: 87.5, caching: 68.8 },
+  dimensions: {
+    correctness: 3.5,
+    specificity: 3,
+    trade_offs: 2.5,
+    failure_modes: 3,
+  },
+  answers: [
+    {
+      position: 1,
+      kind: "standard",
+      topic: "api_design",
+      question:
+        "How does create_project in api/routes.py stop a sixth project?",
+      answer: "It locks the row and counts the projects before inserting.",
+      scores: scores(4, 4, 3, 3),
+      flagged: false,
+    },
+    {
+      position: 2,
+      kind: "standard",
+      topic: "caching",
+      question: QUESTION.text,
+      answer: "It locks the row while it reads the timestamp.",
+      scores: scores(3, 2, 2, 3),
+      flagged: true,
+    },
+  ].slice(0, answered),
+  verdict,
+  verdict_reason: reason,
+  bugfix: status === "completed" ? 62.5 : null,
+});
+
+const STATES: Record<string, object> = {
+  "s-active": state("s-active", "active", QUESTION),
+  "s-bugfix": state("s-bugfix", "active", BUGFIX, {
+    topics: [
+      { id: "api_design", state: "done" },
+      { id: "bugfix", state: "current" },
+    ],
+  }),
+  "s-busy": state("s-busy", "active", null),
+  "s-done": state("s-done", "completed", null, {
+    verdict: "pass",
+    verdict_reason: "Pass: overall score 78%, every topic at 55% or above.",
+  }),
+  "s-gone": state("s-gone", "abandoned", null),
+};
+
+const REPORTS: Record<string, object> = {
+  "s-active": report("active", null, null, 1),
+  "s-bugfix": report("active", null, null, 1),
+  "s-busy": report("active", null, null, 1),
+  "s-done": report(
+    "completed",
+    "pass",
+    "Pass: overall score 78%, every topic at 55% or above.",
+  ),
+  "s-gone": report("abandoned", null, null),
+};
+
+export type Fakes = { projects?: object[]; sessionsToday?: number };
+
+export async function fakeBackends(
+  page: Page,
+  { projects = PROJECTS, sessionsToday = 1 }: Fakes = {},
+) {
+  await page.route(`${SUPABASE}/**`, (route) =>
+    route.fulfill({ status: 200, headers: CORS, json: {} }),
+  );
+  await page.route(`${API}/**`, async (route: Route) => {
+    const request = route.request();
+    if (request.method() === "OPTIONS")
+      return route.fulfill({ status: 204, headers: CORS });
+    const url = new URL(request.url());
+    const path = url.pathname;
+    const method = request.method();
+    const reply = (json: unknown, status = 200) =>
+      route.fulfill({ status, headers: CORS, json });
+    if (path === "/usage")
+      return reply({
+        sessions_today: sessionsToday,
+        sessions_limit: 2,
+        llm_calls_today: 137,
+        llm_calls_limit: 400,
+        reset_at: "2026-12-01T08:00:00+00:00",
+      });
+    if (path === "/projects") return reply(projects);
+    if (path === "/sessions" && method === "GET") {
+      const filter = url.searchParams.get("project_id");
+      return reply(SESSIONS.filter((s) => !filter || s.project_id === filter));
+    }
+    if (path === "/sessions" && method === "POST")
+      return reply({ session_id: "s-active", question: QUESTION }, 201);
+    const session = path.match(/^\/sessions\/([\w-]+)(\/\w+)?$/);
+    if (session) {
+      const [, id, action] = session;
+      if (!action) return reply(STATES[id]);
+      if (action === "/report") return reply(REPORTS[id]);
+      if (action === "/abandon")
+        return route.fulfill({ status: 204, headers: CORS });
+      if (action === "/continue" && id === "s-busy")
+        return reply(
+          {
+            code: "busy",
+            message: "The interviewer is busy. Try again in a minute.",
+          },
+          503,
+        );
+      if (action === "/continue")
+        return reply({
+          acknowledgement: "",
+          question: QUESTION,
+          complete: false,
+        });
+      if (action === "/answers")
+        return reply({
+          acknowledgement: "Answer recorded.",
+          question: QUESTION,
+          complete: false,
+        });
+    }
+    const found = projects.find(
+      (p) => path === `/projects/${(p as { id: string }).id}`,
+    );
+    if (found)
+      return method === "DELETE"
+        ? route.fulfill({ status: 204, headers: CORS })
+        : reply(found);
+    return reply({ code: "not_found", message: "Not found." }, 404);
+  });
+}
+
+export async function signIn(page: Page) {
+  await page.addInitScript(() => {
+    const now = Math.floor(Date.now() / 1000);
+    localStorage.setItem(
+      "sb-test-project-auth-token",
+      JSON.stringify({
+        access_token: "test-token",
+        refresh_token: "test-refresh",
+        token_type: "bearer",
+        expires_in: 3600,
+        expires_at: now + 3600,
+        user: {
+          id: "user-1",
+          aud: "authenticated",
+          role: "authenticated",
+          email: "dev@example.com",
+          app_metadata: {},
+          user_metadata: {},
+          created_at: "2026-11-30T00:00:00Z",
+        },
+      }),
+    );
+  });
+}
+
+let allowed: RegExp | null = null;
+
+/** Lets the current test log one expected console error (a faked failure). */
+export function allowConsoleError(pattern: RegExp) {
+  allowed = pattern;
+}
+
+/** Fails each test that logged a console error or threw on the page. */
+export function failOnConsoleErrors() {
+  let errors: string[] = [];
+  test.beforeEach(async ({ page }) => {
+    errors = [];
+    allowed = null;
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    page.on("pageerror", (error) => errors.push(error.message));
+  });
+  test.afterEach(() => {
+    const unexpected = errors.filter((text) => !allowed?.test(text));
+    expect(unexpected, "console errors").toEqual([]);
+  });
+}
+
+/** Presses Tab until the element has focus (keyboard-only navigation). */
+export async function tabTo(
+  page: Page,
+  role: "button" | "checkbox" | "textbox",
+  name: string,
+) {
+  const target = page.getByRole(role, { name, exact: true }).first();
+  for (let i = 0; i < 60; i++) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  throw new Error(`Tab never reached ${name}`);
+}

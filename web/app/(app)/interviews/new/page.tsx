@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 
-import { ComingNext } from "../../../../components/ComingNext";
+import { StartInterviewPage } from "../../../../components/StartInterviewPage";
+import { Skeleton } from "../../../../components/States";
 
-export const metadata: Metadata = { title: "New interview · Interrogator" };
+export const metadata: Metadata = { title: "Start interview · Interrogator" };
 
 export default function Page() {
-  return <ComingNext title="New interview" />;
+  return (
+    <Suspense fallback={<Skeleton />}>
+      <StartInterviewPage />
+    </Suspense>
+  );
 }

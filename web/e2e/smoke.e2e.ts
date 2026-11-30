@@ -1,136 +1,14 @@
-import { type Page, type Route, expect, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
-// The API and Supabase are faked by route interception; nothing leaves the machine.
-const API = "http://api.test";
-const SUPABASE = "https://test-project.supabase.co";
-const SHOTS = "test-results/screens";
+import {
+  SHOTS,
+  failOnConsoleErrors,
+  fakeBackends,
+  signIn,
+  tabTo,
+} from "./fakes";
 
-const CORS = {
-  "access-control-allow-origin": "*",
-  "access-control-allow-headers": "authorization, content-type",
-  "access-control-allow-methods": "GET, POST, DELETE",
-};
-
-const minutesAgo = (minutes: number) =>
-  new Date(Date.now() - minutes * 60_000).toISOString();
-
-const project = (
-  id: string,
-  name: string,
-  status: string,
-  extra: object = {},
-) => ({
-  id,
-  name,
-  source_type: "github",
-  source_url: `https://github.com/octo/${name}`,
-  commit_sha: null,
-  status,
-  error: null,
-  files_kept: 0,
-  files_skipped: 0,
-  secret_files_skipped: 0,
-  secrets_redacted: 0,
-  created_at: minutesAgo(1),
-  chunks: 0,
-  ...extra,
-});
-
-const PROJECTS = [
-  project("p-ready", "shop-api", "ready", {
-    commit_sha: "0123456789abcdef0123456789abcdef01234567",
-    files_kept: 54,
-    files_skipped: 7,
-    secret_files_skipped: 1,
-    secrets_redacted: 3,
-    chunks: 298,
-    created_at: "2026-11-28T09:00:00+00:00",
-  }),
-  project("p-embedding", "portfolio", "embedding", {
-    commit_sha: "89abcdef0123456789abcdef0123456789abcdef",
-    files_kept: 12,
-    files_skipped: 2,
-  }),
-  project("p-failed", "old-blog", "failed", {
-    error: "This repository was not found or is private.",
-    created_at: "2026-11-27T09:00:00+00:00",
-  }),
-  project("p-queued", "notes-app", "queued", {
-    source_type: "zip",
-    source_url: null,
-    created_at: minutesAgo(10),
-  }),
-];
-
-async function fakeBackends(page: Page, projects: object[] = PROJECTS) {
-  await page.route(`${SUPABASE}/**`, (route) =>
-    route.fulfill({ status: 200, headers: CORS, json: {} }),
-  );
-  await page.route(`${API}/**`, async (route: Route) => {
-    const request = route.request();
-    if (request.method() === "OPTIONS")
-      return route.fulfill({ status: 204, headers: CORS });
-    const path = new URL(request.url()).pathname;
-    const reply = (json: unknown, status = 200) =>
-      route.fulfill({ status, headers: CORS, json });
-    if (path === "/usage")
-      return reply({
-        sessions_today: 1,
-        sessions_limit: 2,
-        llm_calls_today: 12,
-        llm_calls_limit: 400,
-        reset_at: "2026-12-01T08:00:00+00:00",
-      });
-    if (path === "/projects") return reply(projects);
-    const found = projects.find(
-      (p) => path === `/projects/${(p as { id: string }).id}`,
-    );
-    if (found)
-      return request.method() === "DELETE"
-        ? route.fulfill({ status: 204, headers: CORS })
-        : reply(found);
-    return reply({ code: "not_found", message: "Not found." }, 404);
-  });
-}
-
-async function signIn(page: Page) {
-  await page.addInitScript(() => {
-    const now = Math.floor(Date.now() / 1000);
-    localStorage.setItem(
-      "sb-test-project-auth-token",
-      JSON.stringify({
-        access_token: "test-token",
-        refresh_token: "test-refresh",
-        token_type: "bearer",
-        expires_in: 3600,
-        expires_at: now + 3600,
-        user: {
-          id: "user-1",
-          aud: "authenticated",
-          role: "authenticated",
-          email: "dev@example.com",
-          app_metadata: {},
-          user_metadata: {},
-          created_at: "2026-11-30T00:00:00Z",
-        },
-      }),
-    );
-  });
-}
-
-let errors: string[] = [];
-
-test.beforeEach(async ({ page }) => {
-  errors = [];
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  page.on("pageerror", (error) => errors.push(error.message));
-});
-
-test.afterEach(() => {
-  expect(errors, "console errors").toEqual([]);
-});
+failOnConsoleErrors();
 
 test("signed-out visitors land on the sign-in page", async ({ page }) => {
   await fakeBackends(page);
@@ -190,7 +68,7 @@ test("projects on a phone stack the sidebar above the list", async ({
 
 test("no projects shows the empty state", async ({ page }) => {
   await signIn(page);
-  await fakeBackends(page, []);
+  await fakeBackends(page, { projects: [] });
   await page.goto("/projects");
 
   await expect(
@@ -228,20 +106,11 @@ test("keyboard alone reaches the consent checkbox and the Upload button", async 
   await page.goto("/projects");
   await expect(page.getByRole("heading", { name: "Ready" })).toBeVisible();
 
-  const focusOn = async (name: string, role: "button" | "checkbox") => {
-    const target = page.getByRole(role, { name, exact: true }).first();
-    for (let i = 0; i < 40; i++) {
-      if (await target.evaluate((el) => el === document.activeElement)) return;
-      await page.keyboard.press("Tab");
-    }
-    throw new Error(`Tab never reached ${name}`);
-  };
-
-  await focusOn("+ New project", "button");
+  await tabTo(page, "button", "+ New project");
   await page.keyboard.press("Enter");
-  await focusOn("I understand and accept", "checkbox");
+  await tabTo(page, "checkbox", "I understand and accept");
   await page.keyboard.press("Space");
-  await focusOn("Upload", "button");
+  await tabTo(page, "button", "Upload");
   await expect(page.getByRole("button", { name: "Upload" })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Upload" })).toBeFocused();
 });
@@ -277,20 +146,3 @@ test("delete asks for confirmation", async ({ page }) => {
   await dialog.getByRole("button", { name: "Delete" }).click();
   await expect(page).toHaveURL(/\/projects$/);
 });
-
-for (const path of [
-  "/interviews",
-  "/interviews/new?project=p-ready",
-  "/reports",
-  "/usage",
-]) {
-  test(`placeholder page loads: ${path}`, async ({ page }) => {
-    await signIn(page);
-    await fakeBackends(page);
-    await page.goto(path);
-
-    await expect(
-      page.getByRole("heading", { name: "Coming in the next update" }),
-    ).toBeVisible();
-  });
-}

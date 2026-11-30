@@ -1,0 +1,203 @@
+import { expect, test } from "@playwright/test";
+
+import {
+  SHOTS,
+  allowConsoleError,
+  failOnConsoleErrors,
+  fakeBackends,
+  signIn,
+  tabTo,
+} from "./fakes";
+
+failOnConsoleErrors();
+
+test.beforeEach(async ({ page }) => {
+  await signIn(page);
+});
+
+test("interviews lists every session with its status, score and verdict", async ({
+  page,
+}) => {
+  await fakeBackends(page);
+  await page.goto("/interviews");
+
+  await expect(page.getByRole("heading", { name: "Interviews" })).toBeVisible();
+  await expect(page.getByText("Backend · Mid")).toHaveCount(3);
+  await expect(page.getByText("78%")).toBeVisible();
+  await expect(page.getByText("Pass", { exact: true })).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/interviews.png`, fullPage: true });
+});
+
+test("reports lists only completed sessions", async ({ page }) => {
+  await fakeBackends(page);
+  await page.goto("/reports");
+
+  await expect(page.getByRole("link", { name: /shop-api/ })).toHaveCount(1);
+  await page.screenshot({ path: `${SHOTS}/reports.png`, fullPage: true });
+});
+
+test("usage shows the three cards and recent sessions", async ({ page }) => {
+  await fakeBackends(page);
+  await page.goto("/usage");
+
+  await expect(page.getByText("Your sessions today: 1 of 2")).toBeVisible();
+  await expect(
+    page.getByText("All users, AI calls today: 137 of 400"),
+  ).toBeVisible();
+  await expect(page.getByText("Resets 1:30 pm IST on 1 Dec")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Your recent sessions" }),
+  ).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/usage.png`, fullPage: true });
+});
+
+test("the project panel lists the project's sessions", async ({ page }) => {
+  await fakeBackends(page);
+  await page.goto("/projects");
+  await page.getByRole("button", { name: /shop-api/ }).click();
+
+  const panel = page.getByRole("complementary", { name: "shop-api details" });
+  await expect(panel.getByRole("link", { name: /Backend · Mid/ })).toHaveCount(
+    3,
+  );
+});
+
+test("start interview: pick a role and a level, then start", async ({
+  page,
+}) => {
+  await fakeBackends(page);
+  await page.goto("/interviews/new?project=p-ready");
+
+  await expect(
+    page.getByRole("group", { name: "Which role are you interviewing for?" }),
+  ).toBeVisible();
+  await page.getByRole("radio", { name: /Backend/ }).check();
+  await page.getByRole("radio", { name: /^Mid/ }).check();
+  await expect(
+    page.getByText("Backend · Mid · 8 questions and 1 bug-fix task"),
+  ).toBeVisible();
+  await expect(page.getByText(/1 of 2 sessions left today\./)).toBeVisible();
+  await page.screenshot({
+    path: `${SHOTS}/start-interview.png`,
+    fullPage: true,
+  });
+
+  await page.getByRole("button", { name: "Start interview" }).click();
+  await expect(page).toHaveURL(/\/interviews\/s-active$/);
+});
+
+test("start interview: the daily limit shows the notice", async ({ page }) => {
+  await fakeBackends(page, { sessionsToday: 2 });
+  await page.goto("/interviews/new?project=p-ready");
+
+  await expect(page.getByText("You've used today's 2 sessions")).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Review last report" }),
+  ).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/start-limit.png`, fullPage: true });
+});
+
+test("interview: chat, panel, keyboard to Submit answer, and the leave warning", async ({
+  page,
+}) => {
+  await fakeBackends(page);
+  await page.goto("/interviews/s-active");
+
+  await expect(
+    page.getByText("Interviewer · Question 2 of 8 · Caching"),
+  ).toBeVisible();
+  await expect(page.getByText("app/cache.py:12-40")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Topics" })).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/interview.png`, fullPage: true });
+
+  const warns = await page.evaluate(() => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(warns).toBe(true);
+
+  await tabTo(page, "textbox", "Your answer");
+  await page.keyboard.type("It checks the timestamp against the TTL.");
+  await tabTo(page, "button", "Submit answer");
+  await expect(
+    page.getByRole("button", { name: "Submit answer" }),
+  ).toBeEnabled();
+});
+
+test("interview: leaving asks for confirmation", async ({ page }) => {
+  await fakeBackends(page);
+  await page.goto("/interviews/s-active");
+  await page.getByRole("button", { name: "Leave session" }).click();
+
+  await expect(
+    page.getByRole("dialog", { name: "Leave this session?" }),
+  ).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/interview-leave.png` });
+});
+
+test("interview: a busy interviewer shows the message and Try again", async ({
+  page,
+}) => {
+  allowConsoleError(/status of 503/); // Chrome itself logs the faked 503
+  await fakeBackends(page);
+  await page.goto("/interviews/s-busy");
+
+  await expect(
+    page.getByText("The interviewer is busy. Try again in a minute."),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+  await page.screenshot({
+    path: `${SHOTS}/interview-busy.png`,
+    fullPage: true,
+  });
+});
+
+test("bug fix: symptom, editor and keyboard to Submit fix", async ({
+  page,
+}) => {
+  await fakeBackends(page);
+  await page.goto("/interviews/s-bugfix");
+
+  await expect(page.getByText("Question 8 of 8 · Bug fixing")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Fix the bug" }),
+  ).toBeVisible();
+  const editor = page.getByLabel("Code editor for app/limits.py");
+  await expect(editor).toHaveValue(/if today < 5:/);
+  await page.screenshot({ path: `${SHOTS}/bugfix.png`, fullPage: true });
+
+  await tabTo(page, "button", "Submit fix");
+  await expect(page.getByRole("button", { name: "Submit fix" })).toBeFocused();
+});
+
+test("report: verdict, metrics, bars and answers", async ({ page }) => {
+  await fakeBackends(page);
+  await page.goto("/interviews/s-done/report");
+
+  await expect(
+    page.getByRole("region", { name: "Predicted outcome" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "Overall" }).getByText("78%"),
+  ).toBeVisible();
+  await page.getByText("Q2 · Caching").click();
+  await expect(page.getByText(/Flagged/)).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/report.png`, fullPage: true });
+});
+
+test("report: an abandoned session has no verdict", async ({ page }) => {
+  await fakeBackends(page);
+  await page.goto("/interviews/s-gone/report");
+
+  await expect(
+    page.getByText(/This session was closed after 30 minutes/),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "Predicted outcome" }),
+  ).toHaveCount(0);
+  await page.screenshot({
+    path: `${SHOTS}/report-abandoned.png`,
+    fullPage: true,
+  });
+});

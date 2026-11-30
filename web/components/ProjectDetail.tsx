@@ -1,7 +1,14 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
+
+import { api } from "../lib/api";
 
 import type { Project } from "../lib/pipeline";
 import { STATUS_LABEL } from "../lib/projectView";
+import type { SessionSummary } from "../lib/sessions";
+import { SessionList } from "./SessionList";
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -15,6 +22,13 @@ export function ProjectDetail({
   onClose: () => void;
 }) {
   const ready = project.status === "ready";
+  const [sessions, setSessions] = useState<SessionSummary[] | null>(null);
+  useEffect(() => {
+    api
+      .request<SessionSummary[]>(`/sessions?project_id=${project.id}`)
+      .then(setSessions)
+      .catch(() => setSessions([])); // the panel still works without its sessions
+  }, [project.id]);
   const status =
     ready && project.commit_sha
       ? `Ready · built from commit ${project.commit_sha.slice(0, 7)}`
@@ -83,7 +97,13 @@ export function ProjectDetail({
 
       <section className="flex flex-col gap-2">
         <h3 className="text-sm font-semibold">Sessions</h3>
-        <p className="text-sm text-muted">No sessions yet.</p>
+        {sessions === null ? (
+          <p className="text-sm text-muted">Loading sessions</p>
+        ) : sessions.length ? (
+          <SessionList sessions={sessions} showProject={false} />
+        ) : (
+          <p className="text-sm text-muted">No sessions yet.</p>
+        )}
       </section>
     </aside>
   );

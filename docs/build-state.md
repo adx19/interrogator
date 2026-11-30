@@ -1,6 +1,6 @@
 # Build state
 
-Last updated: 29 Nov 2026
+Last updated: 30 Nov 2026
 
 ## Status
 
@@ -14,7 +14,7 @@ Last updated: 29 Nov 2026
 | B6 Secret scanner and filter | Done; merged into `main` (CI green) |
 | B7 Parser and chunker | Done; merged into `main` (CI green) |
 | B8 Embed and store | Done; merged into `main` (CI green) |
-| B9 Retrieval | Done on `block/B9-retrieval`; waiting for push, CI and merge |
+| B9 Retrieval | Done; merged into `main` (CI green) |
 | B10 LLM adapter and quota | Next |
 
 ## Usage log
@@ -24,6 +24,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B1 to B7: started 13:45 at 35%, B7 done 18:16 at 43%.
 - B8: started 18:26 at 45%, done 18:58 at 47%.
 - B9: started 19:09 at 48%, done 19:15 at 49%.
+- End of 29 Nov: 56%.
 
 ## B1: what is done
 

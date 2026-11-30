@@ -19,10 +19,10 @@ from psycopg.rows import TupleRow
 
 from core.interview import config
 from core.interview.verdict import decide, weighted_percent
-from core.judge import DIMENSIONS, Judgement, judge_answer
+from core.judge import DIMENSIONS, BugfixTask, Judgement, judge_answer, judge_bugfix
 from core.llm import LLM
 from core.llm.gemini import MODEL_ID
-from core.llm.prompts import JUDGE_PROMPT_VERSION
+from core.llm.prompts import BUGFIX_PROMPT_VERSION, JUDGE_PROMPT_VERSION
 from core.questions import Turn, available_topics, generate_question
 from core.quota import consume_llm_call, next_reset, pacific_day
 from core.rag import RetrievedChunk, related_chunks, topic_chunks
@@ -30,6 +30,7 @@ from core.topics import TOPICS, Topic
 
 ACKNOWLEDGEMENT = "Answer recorded."
 COMPLETE_ACKNOWLEDGEMENT = "Answer recorded. The interview is complete."
+BUGFIX_INSTRUCTION = "Fix the bug in the code below."
 
 MESSAGES = {
     "not_found": "Interview not found.",
@@ -96,6 +97,10 @@ class QuestionOut:
     kind: str
     topic: str
     text: str
+    # Bug-fix questions only; the original code and the expected fix are never here.
+    file_path: str | None = None
+    buggy_code: str | None = None
+    symptom: str | None = None
 
 
 @dataclass(frozen=True)
@@ -131,6 +136,7 @@ class Report:
     answers: list[ReportAnswer]
     verdict: str | None
     verdict_reason: str | None
+    bugfix: float | None  # the bug-fix answer's %, or None without a bug-fix question
 
 
 @dataclass(frozen=True)
@@ -142,6 +148,7 @@ class _Session:
     level: str
     status: str
     last_activity_at: datetime
+    bugfix_task_id: uuid.UUID | None
 
 
 @dataclass(frozen=True)
@@ -157,6 +164,10 @@ class _Asked:
     scores: dict[str, int] | None
     rationale: dict[str, dict[str, str]] | None
     flagged: bool
+    bugfix_task_id: uuid.UUID | None
+    file_path: str | None
+    buggy_code: str | None
+    symptom: str | None
 
 
 def _now() -> datetime:
@@ -267,15 +278,27 @@ def _store_question(
     parent_id: uuid.UUID | None,
     text: str,
     cited: list[int],
+    task: tuple[uuid.UUID, str, str, str]
+    | None = None,  # id, file_path, buggy, symptom
 ) -> QuestionOut:
     row = conn.execute(
         "insert into app.questions (session_id, owner_id, position, parent_id, kind,"
-        " topic, text, cited_chunk_ids) values (%s, auth.uid(), %s, %s, %s, %s, %s, %s)"
-        " returning id",
-        (session_id, position, parent_id, kind, topic, text, cited),
+        " topic, text, cited_chunk_ids, bugfix_task_id)"
+        " values (%s, auth.uid(), %s, %s, %s, %s, %s, %s, %s) returning id",
+        (
+            session_id,
+            position,
+            parent_id,
+            kind,
+            topic,
+            text,
+            cited,
+            task[0] if task else None,
+        ),
     ).fetchone()
     assert row is not None
-    return QuestionOut(uuid.UUID(str(row[0])), position, kind, topic, text)
+    extra = task[1:] if task else (None, None, None)
+    return QuestionOut(uuid.UUID(str(row[0])), position, kind, topic, text, *extra)
 
 
 def _load_session(
@@ -284,7 +307,7 @@ def _load_session(
     """The caller's session, locked for this transaction; RLS hides other users'."""
     row = conn.execute(
         "select s.id, s.project_id, p.name, s.role, s.level, s.status,"
-        " s.last_activity_at from app.interview_sessions s"
+        " s.last_activity_at, s.bugfix_task_id from app.interview_sessions s"
         " join app.projects p on p.id = s.project_id where s.id = %s"
         " for update of s",
         (session_id,),
@@ -311,9 +334,11 @@ def _abandon_if_idle(
 def _asked(conn: psycopg.Connection[TupleRow], session_id: uuid.UUID) -> list[_Asked]:
     rows = conn.execute(
         "select q.id, q.position, q.kind, q.topic, q.text, q.cited_chunk_ids, a.id,"
-        " a.text, e.scores, e.rationale, coalesce(e.flagged, false)"
+        " a.text, e.scores, e.rationale, coalesce(e.flagged, false), q.bugfix_task_id,"
+        " t.file_path, t.buggy_code, t.symptom"
         " from app.questions q left join app.answers a on a.question_id = q.id"
         " left join app.evaluations e on e.answer_id = a.id"
+        " left join app.bugfix_tasks t on t.id = q.bugfix_task_id"
         " where q.session_id = %s order by q.position",
         (session_id,),
     ).fetchall()
@@ -329,7 +354,7 @@ def submit_answer(
     now: Callable[[], datetime] = _now,
 ) -> AnswerResult:
     """Stores the answer to the current question, then judges it and moves on."""
-    if len(text) > config.MAX_ANSWER_CHARS:
+    if len(text) > config.MAX_BUGFIX_CHARS:
         raise SessionError("too_long")
     with db.transaction() as conn:
         session = _load_session(conn, session_id)
@@ -341,6 +366,8 @@ def submit_answer(
             current = asked[-1] if asked else None
             if current is None or current.id != question_id or current.answer_id:
                 raise SessionError("not_current")
+            if current.kind != "bugfix" and len(text) > config.MAX_ANSWER_CHARS:
+                raise SessionError("too_long")
             try:
                 conn.execute(
                     "insert into app.answers (question_id, owner_id, text)"
@@ -383,6 +410,7 @@ def continue_session(
             _chunks_by_id(conn, session.project_id, asked[-1].cited) if active else []
         )
         order = _topic_order(conn, session.project_id, session.role) if active else []
+        task = _task(conn, asked[-1].bugfix_task_id) if active else None
     if abandoned:
         raise SessionError("abandoned")
     if session.status != "active":
@@ -391,11 +419,21 @@ def continue_session(
     if last.answer is None:
         return AnswerResult("", _out(last), complete=False)
 
+    if last.scores is None and last.kind == "bugfix" and task is None:
+        # The task went away (the project was ingested again): end without it.
+        _complete(db, session, now())
+        return AnswerResult(COMPLETE_ACKNOWLEDGEMENT, None, complete=True)
     if last.scores is None:
-        judgement = judge_answer(
-            llm, last.text, last.answer, cited, session.role, session.level
-        )
-        _store_evaluation(db, last, judgement)
+        if last.kind == "bugfix":
+            assert task is not None
+            judgement = judge_bugfix(llm, task, last.answer)
+            version = BUGFIX_PROMPT_VERSION
+        else:
+            judgement = judge_answer(
+                llm, last.text, last.answer, cited, session.role, session.level
+            )
+            version = JUDGE_PROMPT_VERSION
+        _store_evaluation(db, last, judgement, version)
         with db.transaction() as conn:
             asked = _asked(conn, session_id)
         last = asked[-1]
@@ -404,6 +442,10 @@ def continue_session(
     if step is None:
         _complete(db, session, now())
         return AnswerResult(COMPLETE_ACKNOWLEDGEMENT, None, complete=True)
+    if step == "bugfix":
+        return AnswerResult(
+            ACKNOWLEDGEMENT, _ask_bugfix(db, session, len(asked) + 1), False
+        )
 
     kind, topic, turn = step
     with db.transaction() as conn:
@@ -444,10 +486,54 @@ def continue_session(
 
 
 def _out(q: _Asked) -> QuestionOut:
-    return QuestionOut(q.id, q.position, q.kind, q.topic, q.text)
+    return QuestionOut(
+        q.id, q.position, q.kind, q.topic, q.text, q.file_path, q.buggy_code, q.symptom
+    )
 
 
-def _store_evaluation(db: UserDB, asked: _Asked, judgement: Judgement) -> None:
+def _task(
+    conn: psycopg.Connection[TupleRow], task_id: uuid.UUID | None
+) -> BugfixTask | None:
+    """The bug-fix task for judging (never expected_fix, which users can't read)."""
+    if task_id is None:
+        return None
+    row = conn.execute(
+        "select file_path, symptom, buggy_code, original_code from app.bugfix_tasks"
+        " where id = %s",
+        (task_id,),
+    ).fetchone()
+    return BugfixTask(*row) if row else None
+
+
+def _ask_bugfix(db: UserDB, session: _Session, position: int) -> QuestionOut:
+    """The last question: the attached task's symptom and buggy code, no LLM."""
+    with db.transaction() as conn:
+        row = conn.execute(
+            "select id, file_path, buggy_code, symptom from app.bugfix_tasks"
+            " where id = %s",
+            (session.bugfix_task_id,),
+        ).fetchone()
+        assert row is not None
+        task_id, file_path, buggy_code, symptom = row
+        try:
+            return _store_question(
+                conn,
+                session.id,
+                position,
+                "bugfix",
+                "bugfix",
+                None,
+                f"{symptom} {BUGFIX_INSTRUCTION}",
+                [],
+                (task_id, file_path, buggy_code, symptom),
+            )
+        except psycopg.errors.UniqueViolation:
+            raise SessionError("not_current") from None  # another call asked it first
+
+
+def _store_evaluation(
+    db: UserDB, asked: _Asked, judgement: Judgement, version: str
+) -> None:
     scores = {d: s.score for d, s in judgement.scores.items()}
     rationale = {
         d: {"reason": s.reason, "quote": s.quote} for d, s in judgement.scores.items()
@@ -461,7 +547,7 @@ def _store_evaluation(db: UserDB, asked: _Asked, judgement: Judgement) -> None:
                 asked.answer_id,
                 json.dumps(scores),
                 json.dumps(rationale),
-                f"{MODEL_ID} {JUDGE_PROMPT_VERSION}",
+                f"{MODEL_ID} {version}",
                 judgement.flagged,
             ),
         )
@@ -469,12 +555,22 @@ def _store_evaluation(db: UserDB, asked: _Asked, judgement: Judgement) -> None:
 
 def _next_step(
     session: _Session, asked: list[_Asked], order: list[Topic]
-) -> tuple[Literal["standard", "follow_up"], Topic, Turn | None] | None:
-    """A follow-up on the weakest expected dimension, else the next topic; None when
-    the session is complete."""
-    if len(asked) >= config.MAX_QUESTIONS:
-        return None
+) -> (
+    tuple[Literal["standard", "follow_up"], Topic, Turn | None]
+    | Literal["bugfix"]
+    | None
+):
+    """A follow-up on the weakest expected dimension, else the next topic; when the
+    topics are done, the bug-fix question if a task is attached; None when complete.
+    The bug-fix question counts within MAX_QUESTIONS."""
     last = asked[-1]
+    if last.kind == "bugfix":
+        return None
+    bugfix: Literal["bugfix"] | None = (
+        "bugfix" if session.bugfix_task_id is not None else None
+    )
+    if len(asked) >= config.MAX_QUESTIONS - (1 if bugfix else 0):
+        return bugfix
     scores, rationale = last.scores, last.rationale
     assert scores is not None and rationale is not None
     expected = config.FOLLOW_UP_DIMENSIONS[session.level]
@@ -491,15 +587,18 @@ def _next_step(
     asked_topics = {q.topic for q in asked}
     remaining = [t for t in order if t.id not in asked_topics]
     if not remaining:
-        return None
+        return bugfix
     return "standard", remaining[0], None
 
 
 def _scores(
     session: _Session, asked: list[_Asked]
-) -> tuple[float, dict[str, float], dict[str, float]]:
-    """Overall %, per-topic % and per-dimension averages from the saved evaluations."""
-    scored = [q for q in asked if q.scores is not None]
+) -> tuple[float, dict[str, float], dict[str, float], float | None]:
+    """Overall %, per-topic % and per-dimension averages of the topic answers, and the
+    bug-fix % (its four scores / 16 x 100), from the saved evaluations."""
+    fixes = [q.scores for q in asked if q.kind == "bugfix" and q.scores is not None]
+    bugfix = sum(fixes[0].values()) / (4 * len(DIMENSIONS)) * 100 if fixes else None
+    scored = [q for q in asked if q.scores is not None and q.kind != "bugfix"]
     all_scores = [q.scores for q in scored if q.scores is not None]
     overall = weighted_percent(session.role, all_scores)
     topics = {
@@ -512,17 +611,15 @@ def _scores(
         d: sum(s[d] for s in all_scores) / len(all_scores) if all_scores else 0.0
         for d in DIMENSIONS
     }
-    return overall, topics, dimensions
+    return overall, topics, dimensions, bugfix
 
 
 def _complete(db: UserDB, session: _Session, now: datetime) -> None:
     """Computes the verdict from the saved scores and closes the session."""
     with db.transaction() as conn:
         asked = _asked(conn, session.id)
-        overall, topics, _ = _scores(session, asked)
-        verdict, reason = decide(
-            overall, topics, None
-        )  # no bug-fix question before B15
+        overall, topics, _, bugfix = _scores(session, asked)
+        verdict, reason = decide(overall, topics, bugfix)
         conn.execute(
             "update app.interview_sessions set status = 'completed', completed_at = %s,"
             " verdict = %s, verdict_reason = %s where id = %s and status = 'active'",
@@ -558,7 +655,7 @@ def report(
             (session_id,),
         ).fetchone()
     assert row is not None
-    overall, topics, dimensions = _scores(session, asked)
+    overall, topics, dimensions, bugfix = _scores(session, asked)
     answers = [
         ReportAnswer(
             q.position,
@@ -572,4 +669,6 @@ def report(
         for q in asked
         if q.scores is not None and q.rationale is not None
     ]
-    return Report(session.status, overall, topics, dimensions, answers, row[0], row[1])
+    return Report(
+        session.status, overall, topics, dimensions, answers, row[0], row[1], bugfix
+    )

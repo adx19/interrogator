@@ -37,3 +37,4 @@ RELATED_CHUNKS = 4  # extra chunks from the same files for a follow-up
 SESSIONS_PER_DAY = 2  # per user, per Pacific day
 IDLE_MINUTES = 30
 MAX_ANSWER_CHARS = 4000
+MAX_BUGFIX_CHARS = 20000  # the corrected function, for the bug-fix question only

@@ -8,7 +8,13 @@ from dataclasses import dataclass
 from pydantic import BaseModel, Field
 
 from core.llm import LLM, LLMResponseError
-from core.llm.prompts import judge_retry_note, judge_system, judge_user
+from core.llm.prompts import (
+    bugfix_system,
+    bugfix_user,
+    judge_retry_note,
+    judge_system,
+    judge_user,
+)
 from core.rag import RetrievedChunk
 
 # The scored dimensions, in the order that also breaks ties in weakest_dimension.
@@ -37,6 +43,17 @@ class Judgement:
 
     scores: dict[str, DimensionScore]
     flagged: bool
+
+
+@dataclass(frozen=True)
+class BugfixTask:
+    """What the bug-fix judge sees; original_code is the expected fix (never sent to the
+    client)."""
+
+    file_path: str
+    symptom: str
+    buggy_code: str
+    original_code: str
 
 
 class JudgeError(Exception):
@@ -73,8 +90,30 @@ def judge_answer(
     level: str,
 ) -> Judgement:
     """One judge call per attempt through the adapter (quota checked per attempt)."""
-    system = judge_system(role, level)
-    user = judge_user(question, answer, cited_chunks)
+    return _judge(
+        llm,
+        judge_system(role, level),
+        judge_user(question, answer, cited_chunks),
+        answer,
+    )
+
+
+def judge_bugfix(llm: LLM, task: BugfixTask, submitted_code: str) -> Judgement:
+    """Scores a bug-fix submission against the original; quotes come from the
+    submission. The code is only read, never run."""
+    user = bugfix_user(
+        task.file_path,
+        task.symptom,
+        task.buggy_code,
+        task.original_code,
+        submitted_code,
+    )
+    return _judge(llm, bugfix_system(), user, submitted_code)
+
+
+def _judge(llm: LLM, system: str, user: str, quoted: str) -> Judgement:
+    """At most MAX_ATTEMPTS calls: a malformed reply or a quote not found in `quoted`
+    is retried once with the reason; a quote that still fails is flagged."""
     note = ""
     reply: JudgeReply | None = None
     for _ in range(MAX_ATTEMPTS):
@@ -84,7 +123,7 @@ def judge_answer(
             reply = None
             note = f"\n\n{judge_retry_note('malformed')}"
             continue
-        bad = _bad_quote(reply, answer)
+        bad = _bad_quote(reply, quoted)
         if bad is None:
             return _judgement(reply, flagged=False)
         note = f"\n\n{judge_retry_note('quote', bad)}"

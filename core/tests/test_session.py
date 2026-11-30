@@ -37,7 +37,8 @@ ZERO = "[" + ",".join(["0"] * 384) + "]"
 CHUNK = re.compile(r"Chunk id (\d+):\n<<<UNTRUSTED [0-9a-f]{32}>>>\n([^,]+),")
 TOPIC_ID = re.compile(r"^Topic id: (\S+)$", re.MULTILINE)
 ANSWER = re.compile(
-    r"Candidate's answer:\n<<<UNTRUSTED ([0-9a-f]{32})>>>\n(.*?)\n<<<END UNTRUSTED \1>>>",
+    r"(?:Candidate's answer|Submitted code):\n<<<UNTRUSTED ([0-9a-f]{32})>>>\n(.*?)"
+    r"\n<<<END UNTRUSTED \1>>>",
     re.DOTALL,
 )
 PRAISE = re.compile(
@@ -69,6 +70,7 @@ class FakeLLM:
     fail_questions: int = 0
     judge_calls: int = 0
     question_prompts: list[str] = field(default_factory=list)
+    last_judge_prompt: str = ""
 
     def generate_json(self, system: str, user: str, response_schema: type[Any]) -> Any:
         assert self.conn.info.transaction_status == TransactionStatus.IDLE, (
@@ -87,6 +89,7 @@ class FakeLLM:
                 cited_chunk_ids=[int(chunk_id)],
             )
         assert response_schema is JudgeReply
+        self.last_judge_prompt = user
         answer = ANSWER.findall(user)[0][1]
         scores = self.scores(self.judge_calls)
         self.judge_calls += 1

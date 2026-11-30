@@ -48,7 +48,7 @@ def ingest(job: Job) -> None:
         )
         try:
             with tempfile.TemporaryDirectory(prefix="interrogator-") as folder:
-                root = _fetch_and_extract(
+                root, links_skipped = _fetch_and_extract(
                     conn,
                     project_id,
                     source_type,
@@ -63,7 +63,7 @@ def ingest(job: Job) -> None:
                 " secret_files_skipped = %s, secrets_redacted = %s where id = %s",
                 (
                     selection.files_kept,
-                    selection.files_skipped,
+                    selection.files_skipped + links_skipped,
                     selection.secret_files_skipped,
                     selection.secrets_redacted,
                     project_id,
@@ -110,8 +110,8 @@ def _fetch_and_extract(
     source_url: str | None,
     storage_path: str | None,
     folder: Path,
-) -> Path:
-    """Returns the extracted source root inside folder."""
+) -> extract.Extracted:
+    """Returns the extracted source root inside folder and the links skipped."""
     if source_type == "github":
         repo = parse_github_url(source_url or "")
         if repo is None:

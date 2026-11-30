@@ -132,6 +132,43 @@ def test_github_project_is_fetched_and_extracted(
 
 
 @pytest.mark.usefixtures("env")
+def test_repo_with_links_ingests_without_them(
+    conn: psycopg.Connection[TupleRow],
+    web: Callable[[dict[str, Route]], FakeWeb],
+    temp_root: Path,
+) -> None:
+    project_id = add_project(conn)
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        for name, data in (
+            ("octo-hello-0123/README.md", b"# hi"),
+            ("octo-hello-0123/app.py", b"print('hi')"),
+        ):
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+        for name, kind, target in (
+            ("octo-hello-0123/link.py", tarfile.SYMTYPE, "app.py"),
+            ("octo-hello-0123/hard.py", tarfile.LNKTYPE, "octo-hello-0123/app.py"),
+        ):
+            info = tarfile.TarInfo(name)
+            info.type = kind
+            info.linkname = target
+            tar.addfile(info)
+    web(github_routes(buffer.getvalue()))
+
+    ingest(job_for(project_id))
+
+    assert project(conn, project_id) == ("ready", None, SHA)
+    assert counts(conn, project_id) == (2, 2, 0, 0)  # both links counted as skipped
+    paths = conn.execute(
+        "select distinct file_path from app.chunks where project_id = %s",
+        (project_id,),
+    ).fetchall()
+    assert sorted(path for (path,) in paths) == ["README.md", "app.py"]
+
+
+@pytest.mark.usefixtures("env")
 def test_zip_project_is_fetched_from_storage(
     conn: psycopg.Connection[TupleRow],
     web: Callable[[dict[str, Route]], FakeWeb],

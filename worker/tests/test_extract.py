@@ -15,9 +15,9 @@ from worker.errors import (
     UNSAFE,
     IngestError,
 )
-from worker.extract import extract_tar, extract_zip
+from worker.extract import Extracted, extract_tar, extract_zip
 
-Extract = Callable[[Path, Path], Path]
+Extract = Callable[[Path, Path], Extracted]
 
 
 def make_tar(
@@ -86,8 +86,6 @@ def failure(extract: Extract, archive: Path, dest: Path) -> str:
         ("repo/../../evil", b"x"),
         ("C:/evil", b"x"),
         ("repo/file.txt:stream", b"x"),
-        tar_link("repo/link", tarfile.SYMTYPE),
-        tar_link("repo/hard", tarfile.LNKTYPE),
         tar_link("repo/device", tarfile.CHRTYPE),
         tar_link("repo/fifo", tarfile.FIFOTYPE),
     ],
@@ -110,7 +108,6 @@ def test_tar_with_unsafe_member_is_rejected(
         (r"repo\..\..\evil", b"x"),
         ("C:/evil", b"x"),
         ("repo/file.txt:stream", b"x"),
-        zip_symlink("repo/link"),
     ],
 )
 def test_zip_with_unsafe_member_is_rejected(
@@ -121,6 +118,50 @@ def test_zip_with_unsafe_member_is_rejected(
 
     assert failure(extract_zip, archive, dest) == UNSAFE
     assert not (tmp_path / "evil").exists()
+
+
+def no_links(folder: Path) -> bool:
+    return not any(path.is_symlink() for path in folder.rglob("*"))
+
+
+def test_tar_links_are_skipped_and_counted(tmp_path: Path) -> None:
+    archive = make_tar(
+        tmp_path / "a.tar.gz",
+        [
+            ("repo/ok.txt", b"ok"),
+            tar_link("repo/link", tarfile.SYMTYPE),
+            tar_link("repo/hard", tarfile.LNKTYPE),
+        ],
+    )
+
+    result = extract_tar(archive, tmp_path / "out")
+
+    assert files_on_disk(result.root) == {"ok.txt": b"ok"}
+    assert no_links(tmp_path / "out")
+    assert result.links_skipped == 2
+
+
+def test_zip_symlink_is_skipped_and_counted(tmp_path: Path) -> None:
+    archive = make_zip(
+        tmp_path / "a.zip", [("repo/ok.txt", b"ok"), zip_symlink("repo/link")]
+    )
+
+    result = extract_zip(archive, tmp_path / "out")
+
+    assert files_on_disk(result.root) == {"ok.txt": b"ok"}
+    assert no_links(tmp_path / "out")
+    assert result.links_skipped == 1
+
+
+@pytest.mark.parametrize("name", ["../link", "/abs-link", "repo/../../link"])
+def test_link_with_an_unsafe_name_still_rejects_the_archive(
+    tmp_path: Path, name: str
+) -> None:
+    tar = make_tar(tmp_path / "a.tar.gz", [tar_link(name, tarfile.SYMTYPE)])
+    zipped = make_zip(tmp_path / "a.zip", [zip_symlink(name)])
+
+    assert failure(extract_tar, tar, tmp_path / "t") == UNSAFE
+    assert failure(extract_zip, zipped, tmp_path / "z") == UNSAFE
 
 
 def test_zip_bomb_stops_by_real_byte_count(tmp_path: Path) -> None:
@@ -167,7 +208,7 @@ def test_exactly_2000_files_is_accepted(
     make = make_tar if suffix == "tar.gz" else make_zip
     archive = make(tmp_path / f"many.{suffix}", members)
 
-    root = extract(archive, tmp_path / "out")
+    root = extract(archive, tmp_path / "out").root
 
     assert len(files_on_disk(root)) == 2000
 
@@ -181,7 +222,7 @@ def test_single_top_folder_is_stripped(tmp_path: Path) -> None:
         ],
     )
 
-    root = extract_tar(archive, tmp_path / "out")
+    root = extract_tar(archive, tmp_path / "out").root
 
     assert files_on_disk(root) == {"README.md": b"# hi", "src/a.py": b"x = 1"}
 
@@ -191,7 +232,7 @@ def test_several_top_level_entries_are_kept(tmp_path: Path) -> None:
         tmp_path / "flat.zip", [("README.md", b"# hi"), ("src/a.py", b"x")]
     )
 
-    root = extract_zip(archive, tmp_path / "out")
+    root = extract_zip(archive, tmp_path / "out").root
 
     assert files_on_disk(root) == {"README.md": b"# hi", "src/a.py": b"x"}
 

@@ -1,8 +1,9 @@
 """Safe extraction of tar.gz and zip archives into an empty folder.
 
-Same rules for both: no absolute paths, no ".." segments, no links or device files,
-at most MAX_FILES files and MAX_BYTES real bytes, counted while writing. File contents
-are only written, never run, and no file modes from the archive are applied.
+Same rules for both: no absolute paths, no ".." segments and no device files (any of
+these rejects the archive), at most MAX_FILES files and MAX_BYTES real bytes, counted
+while writing. Symlinks and hardlinks are skipped and counted, never created. File
+contents are only written, never run, and no file modes from the archive are applied.
 """
 
 import re
@@ -11,7 +12,7 @@ import tarfile
 import zipfile
 import zlib
 from pathlib import Path
-from typing import IO
+from typing import IO, NamedTuple
 
 from worker.errors import (
     MAX_BYTES,
@@ -27,6 +28,11 @@ CHUNK = 64 * 1024
 _DRIVE = re.compile(r"[A-Za-z]:")
 
 
+class Extracted(NamedTuple):
+    root: Path
+    links_skipped: int
+
+
 class _Writer:
     """Writes archive entries under one folder and enforces the limits."""
 
@@ -35,6 +41,7 @@ class _Writer:
         self.dest = dest.resolve()
         self.files = 0
         self.bytes = 0
+        self.links_skipped = 0
 
     def target(self, name: str) -> Path | None:
         """The path for an entry name, or None for an empty name such as "./"."""
@@ -57,6 +64,11 @@ class _Writer:
         if path is not None:
             path.mkdir(parents=True, exist_ok=True)
 
+    def link(self, name: str) -> None:
+        """Skips a link entry; its name must still be safe."""
+        self.target(name)
+        self.links_skipped += 1
+
     def file(self, name: str, source: IO[bytes]) -> None:
         path = self.target(name)
         if path is None:
@@ -72,19 +84,22 @@ class _Writer:
                     raise ingest_error(TOO_LARGE)
                 out.write(chunk)
 
-    def root(self) -> Path:
-        """The source root: the single top folder if that is all there is (GitHub's)."""
+    def result(self) -> Extracted:
+        """The source root (the single top folder if that is all there is, as GitHub's
+        archives have) and the number of links skipped."""
         entries = list(self.dest.iterdir())
-        if len(entries) == 1 and entries[0].is_dir():
-            return entries[0]
-        return self.dest
+        root = entries[0] if len(entries) == 1 and entries[0].is_dir() else self.dest
+        return Extracted(root, self.links_skipped)
 
 
-def extract_tar(archive: Path, dest: Path) -> Path:
+def extract_tar(archive: Path, dest: Path) -> Extracted:
     writer = _Writer(dest)
     try:
         with tarfile.open(archive, "r:gz") as tar:
             for member in tar:
+                if member.issym() or member.islnk():
+                    writer.link(member.name)
+                    continue
                 if not (member.isfile() or member.isdir()):
                     raise ingest_error(UNSAFE)
                 try:
@@ -101,16 +116,19 @@ def extract_tar(archive: Path, dest: Path) -> Path:
                     writer.file(member.name, source)
     except (tarfile.TarError, EOFError, zlib.error, OSError):
         raise ingest_error(UNREADABLE) from None
-    return writer.root()
+    return writer.result()
 
 
-def extract_zip(archive: Path, dest: Path) -> Path:
+def extract_zip(archive: Path, dest: Path) -> Extracted:
     writer = _Writer(dest)
     try:
         with zipfile.ZipFile(archive) as zf:
             for info in zf.infolist():
                 # Unix file type bits, when the zip was made on a Unix system.
                 mode = info.external_attr >> 16
+                if stat.S_IFMT(mode) == stat.S_IFLNK:
+                    writer.link(info.filename)
+                    continue
                 if stat.S_IFMT(mode) not in (0, stat.S_IFREG, stat.S_IFDIR):
                     raise ingest_error(UNSAFE)
                 if info.is_dir():
@@ -120,4 +138,4 @@ def extract_zip(archive: Path, dest: Path) -> Path:
                     writer.file(info.filename, source)
     except (zipfile.BadZipFile, RuntimeError, EOFError, zlib.error, OSError):
         raise ingest_error(UNREADABLE) from None
-    return writer.root()
+    return writer.result()

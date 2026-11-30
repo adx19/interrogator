@@ -9,7 +9,7 @@ You need Git, Docker Desktop, Python 3.12, Node.js 26.13.1 and a Bash shell (Git
 Setup, once:
 
 ```bash
-cp .env.example .env    # then fill in the three values
+cp .env.example .env    # then fill in the values
 py -3.12 -m venv .venv
 .venv/Scripts/python -m pip install --no-cache-dir -c constraints.txt -e "./core[dev]" -e "./api[dev]" -e "./worker[dev]" -e "./db[dev]"
 npm install -g corepack@0.36.0

@@ -15,7 +15,7 @@ Last updated: 30 Nov 2026
 | B7 Parser and chunker | Done; merged into `main` (CI green) |
 | B8 Embed and store | Done; merged into `main` (CI green) |
 | B9 Retrieval | Done; merged into `main` (CI green) |
-| B10 LLM adapter and quota | Done on `block/B10-llm`; waiting for push, CI and merge |
+| B10 LLM adapter and quota | Done; merged into `main` (CI green) |
 | B11 Question generator and grounding | Next |
 
 ## Usage log
@@ -26,7 +26,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B8: started 18:26 at 45%, done 18:58 at 47%.
 - B9: started 19:09 at 48%, done 19:15 at 49%.
 - End of 29 Nov: 56%.
-- B10 (30 Nov): started 09:00 at 62%, done 09:15 at (end % from the user).
+- B10 (30 Nov): started 09:00 at 62%, done 09:15 at 63%.
 
 ## B1: what is done
 
@@ -132,7 +132,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B14: map `LLMBusyError` to 503 with its message, `QuotaExceededError` to a quota error showing `reset_at`, and other `LLMError`s to a generic error. Never return Gemini's reply text in an error.
 - Gemini's docs (checked 30 Nov) list two kinds of 429: per-minute rate limit and daily quota. Both are retried twice, then give the busy error. The docs mention no `Retry-After` header; it is honoured if it ever appears.
 - B13: count sessions per user per Pacific day with `core.quota.pacific_day`.
-- The live smoke test (`core/tests/test_gemini.py::test_live_gemini_smoke`) has not run yet: run it once with `GEMINI_API_KEY` in `.env` to confirm the request shape (`responseJsonSchema` with pydantic's schema, the host) against the real API.
+- The live smoke test (`core/tests/test_gemini.py::test_live_gemini_smoke`) passed on 30 Nov against the real API (host, model id, `responseJsonSchema` from pydantic's schema). With `GEMINI_API_KEY` in `.env`, every `./check.sh` makes that one real call.
 - Supabase ships pgvector 0.8.2 on Postgres 17; the local image has 0.8.7. Use only features Supabase has.
 - Columns not marked "null" in the B2 prompt are `not null`, including `profiles.display_name` and `chunks.embedding` (a chunk is stored with its embedding).
 - `chunks.tsv` uses the `english` text search config; B9 must query with the same config.

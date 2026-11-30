@@ -111,3 +111,65 @@ def test_function_is_security_definer_with_a_fixed_search_path(db_url: str) -> N
         ).fetchone()
 
     assert row == (True, ['search_path=""'])
+
+
+CALLS_TODAY = "select app.llm_calls_today()"
+
+
+def test_cap_lives_in_one_function(db_url: str) -> None:
+    with psycopg.connect(db_url) as conn:
+        assert one(conn, "select app.llm_daily_cap()", ()) == 400
+        body = one(
+            conn, "select prosrc from pg_proc where proname = 'consume_llm_call'", ()
+        )
+    assert "app.llm_daily_cap()" in body and "400" not in body
+
+
+def test_authenticated_reads_todays_global_calls(db_url: str) -> None:
+    set_calls(db_url, 12)
+    with psycopg.connect(db_url) as conn:
+        act_as(conn, new_user(conn))
+        assert one(conn, CALLS_TODAY, ()) == 12
+        assert one(conn, "select app.llm_daily_cap()", ()) == 400
+
+
+def test_calls_today_is_zero_before_the_first_call(db_url: str) -> None:
+    set_calls(db_url, None)
+    with psycopg.connect(db_url) as conn:
+        act_as(conn, new_user(conn))
+        assert one(conn, CALLS_TODAY, ()) == 0
+
+
+def test_anon_cannot_read_calls_today(db_url: str) -> None:
+    with psycopg.connect(db_url) as conn:
+        conn.execute("set local role anon")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(CALLS_TODAY)
+
+
+SLOT = "select app.consume_project_slot()"
+
+
+def test_five_project_slots_per_user_per_pacific_day(db_url: str) -> None:
+    with psycopg.connect(db_url) as conn:
+        a, b = new_user(conn), new_user(conn)
+        conn.commit()
+        act_as(conn, a)
+        assert [one(conn, SLOT, ()) for _ in range(6)] == [1, 2, 3, 4, 5, None]
+        conn.commit()
+        act_as(conn, b)
+        assert one(conn, SLOT, ()) == 1  # counted per user
+        conn.commit()
+    with psycopg.connect(db_url) as conn:
+        rows = conn.execute(
+            f"select scope, day = {PACIFIC_TODAY}, calls from app.usage"
+            " where scope like 'projects:%%' order by calls"
+        ).fetchall()
+    assert rows == [(f"projects:{b}", True, 1), (f"projects:{a}", True, 5)]
+
+
+def test_anon_cannot_take_a_project_slot(db_url: str) -> None:
+    with psycopg.connect(db_url) as conn:
+        conn.execute("set local role anon")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(SLOT)

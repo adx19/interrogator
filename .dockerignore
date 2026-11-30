@@ -1,0 +1,16 @@
+# Only core/, worker/ and constraints.txt go into the worker image.
+.git
+.env
+.env.*
+.venv
+.cache
+web
+api
+db
+docs
+**/__pycache__
+**/*.egg-info
+**/tests
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache

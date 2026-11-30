@@ -10,5 +10,19 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data
 
+  # The ingestion worker against Supabase. Only with the profile:
+  #   docker compose --profile worker up -d worker
+  worker:
+    profiles: ["worker"]
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    image: interrogator-worker
+    env_file: .env.supabase
+    restart: unless-stopped
+    volumes:
+      - models:/app/.cache
+
 volumes:
   pgdata:
+  models:

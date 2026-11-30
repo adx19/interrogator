@@ -2,7 +2,7 @@
 
 Embedding runs first, outside any transaction, because it can take minutes. Storing is
 one transaction: delete the project's old chunks, insert the new ones in batches, store
-each topic's best chunks, and mark the project ready. If anything fails it rolls back,
+each topic's best chunks, replace the bug-fix tasks, and mark the project ready. If anything fails it rolls back,
 so nothing is half-written.
 """
 
@@ -10,9 +10,11 @@ from typing import Any
 
 import psycopg
 from core.embed import BATCH_SIZE, Embedder
+from core.rag import MIN_TOPIC_SCORE
 from core.topics import all_topics
 from psycopg.rows import TupleRow
 
+from worker.bugfix import SENIOR_TOPICS, build_tasks
 from worker.chunks import Chunk
 
 TOPIC_MATCHES = 12
@@ -97,7 +99,46 @@ def store_chunks(
                     for topic, query in zip(topics, queries, strict=True)
                 ],
             )
+        _store_bugfix_tasks(conn, project_id, owner_id, chunks)
         conn.execute(
             "update app.projects set status = 'ready', error = null where id = %s",
             (project_id,),
+        )
+
+
+def _store_bugfix_tasks(
+    conn: psycopg.Connection[TupleRow],
+    project_id: str,
+    owner_id: Any,
+    chunks: list[Chunk],
+) -> None:
+    """Replaces the project's tasks; senior prefers code matched to the risky topics."""
+    senior = {
+        (path, start)
+        for path, start in conn.execute(
+            "select distinct c.file_path, c.start_line from app.topic_matches m"
+            " join app.chunks c on c.id = m.chunk_id"
+            " where m.project_id = %s and m.topic_id = any(%s) and m.score >= %s",
+            (project_id, list(SENIOR_TOPICS), MIN_TOPIC_SCORE),
+        ).fetchall()
+    }
+    conn.execute("delete from app.bugfix_tasks where project_id = %s", (project_id,))
+    with conn.cursor() as cursor:
+        cursor.executemany(
+            "insert into app.bugfix_tasks (project_id, owner_id, level, file_path,"
+            " symptom, buggy_code, original_code, expected_fix)"
+            " values (%s, %s, %s, %s, %s, %s, %s, %s)",
+            [
+                (
+                    project_id,
+                    owner_id,
+                    t.level,
+                    t.file_path,
+                    t.symptom,
+                    t.buggy_code,
+                    t.original_code,
+                    t.expected_fix,
+                )
+                for t in build_tasks(chunks, senior)
+            ],
         )

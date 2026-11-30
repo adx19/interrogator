@@ -275,3 +275,63 @@ def test_topic_matches_are_replaced_on_rerun_and_absent_after_failure(
     monkeypatch.setattr(embed, "get_embedder", lambda: FakeEmbedder(bad_at=1))
     run_ingest(conn, other)
     assert topic_matches(conn, other) == []
+
+
+BUGGY_APP = (
+    b"def check(x):\n    if x > 0 and x < 10:\n        return x + 1\n    return 0\n\n\n"
+    b"def run():\n    return check(3)\n"
+)
+
+
+def bugfix_tasks(
+    conn: psycopg.Connection[TupleRow], project_id: uuid.UUID
+) -> list[tuple[object, ...]]:
+    return conn.execute(
+        "select level, file_path, symptom, buggy_code, original_code, expected_fix"
+        " from app.bugfix_tasks where project_id = %s order by level",
+        (project_id,),
+    ).fetchall()
+
+
+@pytest.mark.usefixtures("env")
+def test_bugfix_tasks_are_stored_with_the_chunks(
+    conn: psycopg.Connection[TupleRow], web: Callable[[dict[str, Route]], FakeWeb]
+) -> None:
+    project_id = add_project(conn)
+    web(github_routes(tarball({"repo/app.py": BUGGY_APP})))
+
+    run_ingest(conn, project_id)
+
+    tasks = bugfix_tasks(conn, project_id)
+    assert [t[0] for t in tasks] == [
+        "intern",
+        "junior",
+        "senior",
+    ]  # no 20-line function
+    for _, path, symptom, buggy, original, expected in tasks:
+        assert path == "app.py" and symptom
+        assert original == expected and buggy != original
+        assert str(original).startswith("def check(x):")
+
+
+@pytest.mark.usefixtures("env")
+def test_bugfix_tasks_are_replaced_on_rerun_and_rolled_back_on_failure(
+    conn: psycopg.Connection[TupleRow],
+    web: Callable[[dict[str, Route]], FakeWeb],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    project_id = add_project(conn)
+    web(github_routes(tarball({"repo/app.py": BUGGY_APP})))
+    run_ingest(conn, project_id)
+    first = bugfix_tasks(conn, project_id)
+
+    run_ingest(conn, project_id)
+    assert bugfix_tasks(conn, project_id) == first  # same tasks, not added twice
+
+    monkeypatch.setattr(embed, "get_embedder", lambda: FakeEmbedder(bad_at=1))
+    run_ingest(conn, project_id)  # fails inside the store transaction
+    assert bugfix_tasks(conn, project_id) == first  # the old ones are kept
+
+    other = add_project(conn)
+    run_ingest(conn, other)
+    assert bugfix_tasks(conn, other) == []

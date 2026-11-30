@@ -1,3 +1,4 @@
+import json
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -329,3 +330,85 @@ def test_normal_answers_still_stop_at_4000_characters(
 
     assert response.status_code == 422
     assert response.json()["code"] == "too_long"
+
+
+def answer(
+    client: TestClient, user: uuid.UUID, sid: str, question: dict[str, Any]
+) -> Any:
+    return client.post(
+        f"/sessions/{sid}/answers",
+        json={"question_id": question["id"], "text": "x"},
+        headers=auth(user),
+    ).json()
+
+
+def test_list_sessions_newest_first_with_overall_and_filter(
+    client: TestClient, database_url: str, llm: FakeLLM
+) -> None:
+    user, other = add_user(database_url), add_user(database_url)
+    first_project = add_ready_project(database_url, user)
+    second_project = add_ready_project(database_url, user)
+    first = start(client, user, first_project).json()
+    question = first["question"]
+    while question is not None:  # every answer scores 3: 75% overall
+        question = answer(client, user, first["session_id"], question)["question"]
+    second = start(client, user, second_project).json()
+    start(client, other, add_ready_project(database_url, other))
+
+    listed = client.get("/sessions", headers=auth(user))
+    filtered = client.get(f"/sessions?project_id={first_project}", headers=auth(user))
+
+    assert listed.status_code == 200
+    rows = listed.json()
+    assert [r["id"] for r in rows] == [second["session_id"], first["session_id"]]
+    done = rows[1]
+    assert done["project_id"] == str(first_project) and done["project_name"] == "demo"
+    assert (done["role"], done["level"], done["status"]) == (
+        "backend",
+        "junior",
+        "completed",
+    )
+    assert done["overall"] == 75.0 and done["verdict"] == "pass"
+    assert done["created_at"]
+    assert rows[0]["overall"] is None and rows[0]["verdict"] is None
+    assert [r["id"] for r in filtered.json()] == [first["session_id"]]
+
+
+def test_list_sessions_needs_auth_and_a_valid_filter(
+    client: TestClient, database_url: str
+) -> None:
+    user = add_user(database_url)
+
+    assert client.get("/sessions").status_code == 401
+    bad = client.get("/sessions?project_id=nope", headers=auth(user))
+    assert bad.status_code == 422 and set(bad.json()) == {"code", "message"}
+    other_project = add_ready_project(database_url, add_user(database_url))
+    assert (
+        client.get(f"/sessions?project_id={other_project}", headers=auth(user)).json()
+        == []
+    )
+
+
+def test_session_state_has_topics_citations_and_project(
+    client: TestClient, database_url: str, llm: FakeLLM
+) -> None:
+    user = add_user(database_url)
+    project = add_ready_project(database_url, user, expected_fix=MARKER)
+    started = start(client, user, project).json()
+    sid = started["session_id"]
+    answer(client, user, sid, started["question"])
+
+    state = client.get(f"/sessions/{sid}", headers=auth(user)).json()
+
+    assert state["project_id"] == str(project) and state["project_name"] == "demo"
+    assert state["created_at"] and state["questions_asked"] == 2
+    current = state["question"]
+    assert current["position"] == 2 and current["follow_up"] is None
+    assert current["cited"] == [
+        {"file_path": f"app/{current['topic']}.py", "start_line": 1, "end_line": 5}
+    ]
+    topics = state["topics"]
+    assert [t["id"] for t in topics][:2] == ["api_design", "data_indexing"]
+    assert [t["state"] for t in topics][:3] == ["done", "current", "waiting"]
+    assert topics[-1] == {"id": "bugfix", "state": "waiting"}
+    assert MARKER not in json.dumps(state)

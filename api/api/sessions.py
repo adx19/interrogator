@@ -19,7 +19,9 @@ from core.interview.session import (
     report,
     start_session,
     submit_answer,
+    topic_order,
 )
+from core.interview.verdict import weighted_percent
 from core.judge import JudgeError
 from core.llm import BUSY_MESSAGE, LLM, LLMBusyError, LLMError
 from core.llm.gemini import GeminiClient
@@ -108,6 +110,61 @@ def create_session(body: NewSession, db: DB, llm: Model) -> dict[str, Any]:
     return {"session_id": started.session_id, "question": asdict(started.question)}
 
 
+@router.get("/sessions")
+def list_sessions(db: DB, project_id: uuid.UUID | None = None) -> list[dict[str, Any]]:
+    """The caller's sessions (RLS), newest first, with the overall % of the topic
+    answers so far (None before the first score)."""
+    with db.transaction() as conn:
+        rows = conn.execute(
+            "select s.id, s.project_id, p.name, s.role, s.level, s.status,"
+            " s.created_at, s.verdict, coalesce(array_agg(e.scores)"
+            "   filter (where e.scores is not null and q.kind <> 'bugfix'), '{}')"
+            " from app.interview_sessions s join app.projects p on p.id = s.project_id"
+            " left join app.questions q on q.session_id = s.id"
+            " left join app.answers a on a.question_id = q.id"
+            " left join app.evaluations e on e.answer_id = a.id"
+            " where (%s::uuid is null or s.project_id = %s)"
+            " group by s.id, p.name order by s.created_at desc",
+            (project_id, project_id),
+        ).fetchall()
+    return [
+        {
+            "id": sid,
+            "project_id": pid,
+            "project_name": name,
+            "role": role,
+            "level": level,
+            "status": status,
+            "created_at": created_at,
+            "overall": weighted_percent(role, scores) if scores else None,
+            "verdict": verdict,
+        }
+        for sid, pid, name, role, level, status, created_at, verdict, scores in rows
+    ]
+
+
+def _topics(
+    order: list[str], asked: list[tuple[str, str, bool]], has_bugfix: bool
+) -> list[dict[str, str]]:
+    """Each topic (in the order asked, then the ones still to come) as done, current or
+    waiting; the bug fix last when the session has a task."""
+    current = next((topic for topic, _, answered in asked if not answered), None)
+    seen = list(dict.fromkeys(topic for topic, kind, _ in asked if kind != "bugfix"))
+    ids = seen + [t for t in order if t not in seen]
+    topics = [
+        {
+            "id": t,
+            "state": "current" if t == current else "done" if t in seen else "waiting",
+        }
+        for t in ids
+    ]
+    if has_bugfix:
+        fix = [answered for _, kind, answered in asked if kind == "bugfix"]
+        state = "waiting" if not fix else "done" if fix[0] else "current"
+        topics.append({"id": "bugfix", "state": state})
+    return topics
+
+
 @router.get("/sessions/{session_id}")
 def get_session(session_id: uuid.UUID, db: DB) -> dict[str, Any]:
     with _errors():
@@ -119,17 +176,35 @@ def get_session(session_id: uuid.UUID, db: DB) -> dict[str, Any]:
             # Bug-fix questions add the file, the buggy code and the symptom; the
             # original code and the expected fix are never selected.
             "select s.role, s.level, q.id, q.position, q.kind, q.topic, q.text,"
-            " t.file_path, t.buggy_code, t.symptom"
+            " t.file_path, t.buggy_code, t.symptom, s.project_id, p.name, s.created_at,"
+            " s.bugfix_task_id, q.cited_chunk_ids"
             " from app.interview_sessions s left join lateral ("
             "   select * from app.questions q where q.session_id = s.id"
             "   and not exists (select 1 from app.answers a where a.question_id = q.id)"
             "   order by q.position desc limit 1) q on true"
             " left join app.bugfix_tasks t on t.id = q.bugfix_task_id"
+            " join app.projects p on p.id = s.project_id"
             " where s.id = %s",
             (session_id,),
         ).fetchone()
-    assert row is not None
-    role, level, qid, position, kind, topic, text, file_path, buggy_code, symptom = row
+        assert row is not None
+        project_id, cited_ids = row[10], row[14] or []
+        asked = conn.execute(
+            "select q.topic, q.kind, exists (select 1 from app.answers a"
+            " where a.question_id = q.id) from app.questions q where q.session_id = %s"
+            " order by q.position",
+            (session_id,),
+        ).fetchall()
+        cited = conn.execute(
+            "select file_path, start_line, end_line from app.chunks"
+            " where project_id = %s and id = any(%s) order by array_position(%s, id)",
+            (project_id, cited_ids, cited_ids),
+        ).fetchall()
+        order = [t.id for t in topic_order(conn, project_id, row[0])]
+    (role, level, qid, position, kind, topic, text, file_path, buggy_code, symptom) = (
+        row[:10]
+    )
+    follow_ups = [k for t, k, _ in asked if t == topic and k == "follow_up"]
     current = (
         {
             "id": qid,
@@ -140,12 +215,21 @@ def get_session(session_id: uuid.UUID, db: DB) -> dict[str, Any]:
             "file_path": file_path,
             "buggy_code": buggy_code,
             "symptom": symptom,
+            "follow_up": len(follow_ups) if kind == "follow_up" else None,
+            "cited": [
+                {"file_path": f, "start_line": a, "end_line": b} for f, a, b in cited
+            ],
         }
         if qid is not None and state.status == "active"
         else None
     )
     return {
         "id": session_id,
+        "project_id": project_id,
+        "project_name": row[11],
+        "created_at": row[12],
+        "questions_asked": len(asked),
+        "topics": _topics(order, list(asked), row[13] is not None),
         "role": role,
         "level": level,
         "status": state.status,

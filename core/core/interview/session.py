@@ -189,7 +189,7 @@ def _topic(role: str, topic_id: str) -> Topic:
     return next(t for t in TOPICS[role] if t.id == topic_id)
 
 
-def _topic_order(
+def topic_order(
     conn: psycopg.Connection[TupleRow], project_id: uuid.UUID, role: str
 ) -> list[Topic]:
     """The role's available topics by best match score, up to MAX_TOPICS."""
@@ -232,7 +232,7 @@ def start_session(
         if status != "ready":
             raise SessionError("project_not_ready")
         _check_daily_limit(conn, now())
-        order = _topic_order(conn, project_id, role)
+        order = topic_order(conn, project_id, role)
         if not order:
             raise SessionError("no_topics")
         chunks = topic_chunks(conn, project_id, order[0].id, config.TOPIC_CHUNKS)
@@ -409,7 +409,7 @@ def continue_session(
         cited = (
             _chunks_by_id(conn, session.project_id, asked[-1].cited) if active else []
         )
-        order = _topic_order(conn, session.project_id, session.role) if active else []
+        order = topic_order(conn, session.project_id, session.role) if active else []
         task = _task(conn, asked[-1].bugfix_task_id) if active else None
     if abandoned:
         raise SessionError("abandoned")

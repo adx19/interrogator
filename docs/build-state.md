@@ -18,7 +18,8 @@ Last updated: 30 Nov 2026
 | B10 LLM adapter and quota | Done; merged into `main` (CI green) |
 | B11 Question generator and grounding | Done; merged into `main` (CI green) |
 | B12 Judge | Done; merged into `main` (CI green) |
-| B13 Interview state machine, verdict, abandon | Next |
+| B13 Interview state machine, verdict, abandon | Done on `block/B13-session`; waiting for push, CI and merge |
+| B14 API routes, RLS as user, limits | Next |
 
 ## Usage log
 
@@ -31,6 +32,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B10 (30 Nov): started 09:00 at 62%, done 09:15 at 63%.
 - B11 (30 Nov): started 09:37 at 63%, done 09:50 at 64%.
 - B12 (30 Nov): started 10:05 at 64%, done 10:17 at 67% (one more prompt commit at 10:26).
+- B13 (30 Nov): started 10:27 at 67%, done 10:36 at (end % from the user).
 
 ## B1: what is done
 
@@ -156,19 +158,34 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - Last commit (approved change to B11 and B12 prompts): one thing to ask per level (intern: "Ask what one part of the code does or why it is there."; junior: "Ask how one part of the code works, step by step."; mid: "Ask about one trade-off or one failure mode in this code, or what would break under load."; senior: "Ask about one system-level concern: a trade-off across components, operability, cost, or what changes at 10x scale."), `questions-3`; the judge prompt adds "Start each reason with what the answer states or misses, never with words like correctly, well or good.", `judge-2`. Live run, one question per level: all 4 accepted on the first attempt (4 calls).
 - Tests: core 153 + 3 live tests skipped (22 judge tests with a fake LLM or `GeminiClient` with a fake transport), worker 175 + 2 Linux-only (6 link tests).
 
+## B13: what is done
+
+- `core/core/interview/config.py`: every weight, threshold and limit: main dimensions per role (backend failure_modes and trade_offs, frontend specificity and correctness, fullstack specificity, devops failure_modes; weight 2), Fail lines 55 / 35 / 40, Pass lines 75 / 55 / 60, up to 7 topics, 8 questions, 2 follow-ups per topic, follow-up at a score of 1 or below, follow-up dimensions per level (intern correctness and specificity; junior plus trade_offs; mid and senior all four), 5 topic chunks and 4 related chunks per question, 2 sessions per user per Pacific day, 30 idle minutes, 4,000-character answers.
+- `core/core/interview/verdict.py`: `weighted_percent(role, answers)` (weighted mean score / 4 x 100) and `decide(overall, topics, bugfix)` returning the verdict and its reason. Rules in order: Fail (overall, then any topic, then bug fix), Waitlist (overall below 75, then a topic below 55, then bug fix below 60), else Pass; bug-fix rules are skipped when `bugfix` is None. The reason names the deciding rule and the 1 or 2 topics that would change the result (the lowest, or those under the line); percentages in reasons are rounded down.
+- `core/core/interview/session.py` (for B14's routes):
+  - `UserDB(conn, claims)`: an autocommit connection plus the verified claims; `transaction()` opens one short transaction as the user (role authenticated, claims, search_path app). No transaction is open while the LLM works.
+  - `llm_quota(db)`: the `consume` callback for `GeminiClient`, counting each call in its own committed transaction.
+  - `start_session(db, llm, project_id, role, level)`: the project must be visible (RLS) and ready; at most 2 sessions per Pacific day of `created_at` (else `SessionLimitError` with `reset_at`); topics by best match score, up to 7; the level's bug-fix task is attached if one exists (no bug-fix question until B15). The first question is generated before anything is written, then the session and the question are stored in one transaction (the daily limit is checked again there), so a failed LLM call leaves no session.
+  - `submit_answer(db, llm, session_id, question_id, text)`: refuses answers over 4,000 characters; marks an active session idle for over 30 minutes abandoned and refuses; only the latest unanswered question may be answered (a race ends at the unique answer constraint). Stores the answer and `last_activity_at` and commits, then calls `continue_session`.
+  - `continue_session(db, llm, session_id)`: judges the last answer if it has no evaluation (stored in its own transaction, with `judge_model` = "gemini-3.1-flash-lite judge-2" and `flagged`), then a follow-up on the weakest expected dimension (ties go to the earlier dimension) when it scored 1 or below and the topic has had fewer than 2 follow-ups, else the next topic; after 8 questions or with no topics left the session completes with its verdict. Safe to call again after an LLM error: it never judges twice and a second question at the same position is refused by the unique position.
+  - `abandon_session(db, session_id)`: explicit leave, no verdict.
+  - `report(db, session_id)`: status, overall %, per-topic %, per-dimension averages, each answer with scores, reasons, quotes and flagged, and the saved verdict; read from saved rows only (and an idle active session is marked abandoned first).
+  - Replies are fixed: "Answer recorded." or "Answer recorded. The interview is complete.", plus the next question or `complete`.
+- Tests: core 191 + 3 live tests skipped (15 verdict, 23 session: full 8-question session, completion without topics, 2 follow-ups per topic at most, intern failure_modes 0 triggers nothing, intern correctness 1 does, junior follow-up on trade_offs not failure_modes, out-of-order, repeated and too-long answers, a parallel answer, third session on the same Pacific day refused with the reset time and allowed after midnight Pacific, idle abandon at 30 minutes and 1 second but not at 30 minutes, report also abandons, explicit abandon, report equals the saved rows and judges nothing again, neutral acknowledgements, user B can't touch user A's session or project, project not ready, no topics, a failed first question creates no session, recovery with `continue_session`, quota in its own transaction, evaluation rows; the fake LLM fails the test if a transaction is open during any call, and a test shows it does).
+
 ## Notes for later blocks
 
-- B13: a question for an intern or a junior may never touch failure modes or trade-offs, so those dimensions can score 0 or 1 and trigger a follow-up the level doesn't call for. Decide in B13 whether follow-ups use only the dimensions the level expects.
-- B13: store `PROMPT_VERSION` and `JUDGE_PROMPT_VERSION` with each question and evaluation (`evaluations.judge_model` could hold the model and version), and save `flagged`.
+- B14: session routes must use `UserDB` (autocommit connection plus claims), not today's `user_db` one-transaction-per-request dependency, so that no transaction spans a Gemini call; build `GeminiClient(consume=llm_quota(db))` per request. Map `SessionError.code` (not_found, project_not_found, project_not_ready, no_topics, session_limit with `reset_at`, abandoned, not_active, not_current, too_long) to responses, and expose `continue_session` (for example on fetching the session) so a busy error never leaves a session stuck.
+- B15: add the bug-fix question and pass its % to `decide` (now always None); the verdict rules for bug fixes are already there.
+- `questions` has no column for the prompt version; `evaluations.judge_model` holds the model and judge version.
+- Decided in B13: follow-ups use only the dimensions the level is expected to show (`FOLLOW_UP_DIMENSIONS`), so an intern's failure_modes 0 triggers nothing.
 - The quote check is plain containment, so a very short quote (one word, even one letter) passes. Requiring whole words or a minimum length would be stricter; not done (the rule as given).
 - The live judge reasons use words like "correctly identifies": factual, but close to praise. The prompt forbids praise; check B13's acknowledgements separately (they are fixed text, not LLM output).
-- B13: for a follow-up, B13 loads the followed-up question's cited chunks by id (no B9 helper does that yet) and adds `related_chunks`; store `PROMPT_VERSION` with each question if the schema gets a column for it.
 - The `or_choice` rule rejects every "or", also in a fair question ("when the token is missing or expired"). The prompt forbids "or", and a rejection costs one more Gemini call; loosen the rule if the live runs show many rejections.
 - B5 rejects a whole archive when it holds any symlink. On 30 Nov `fastapi/full-stack-fastapi-template` failed ingest for that reason: its 4 links are agent skill links under `.agents/skills/` and `.claude/skills/`. Skipping links (never creating them) instead of rejecting the archive would be just as safe; it needs the user's OK because it changes B5.
 - B14: run `consume_llm_call` on its own short as-user transaction (or autocommit) and commit it at once: the upsert locks the day's row until commit, so inside the request's transaction it would make every other user's LLM call wait, and a rollback would un-count a real Gemini call.
 - B14: map `LLMBusyError` to 503 with its message, `QuotaExceededError` to a quota error showing `reset_at`, and other `LLMError`s to a generic error. Never return Gemini's reply text in an error.
 - Gemini's docs (checked 30 Nov) list two kinds of 429: per-minute rate limit and daily quota. Both are retried twice, then give the busy error. The docs mention no `Retry-After` header; it is honoured if it ever appears.
-- B13: count sessions per user per Pacific day with `core.quota.pacific_day`.
 - The live smoke test (`core/tests/test_gemini.py::test_live_gemini_smoke`) passed on 30 Nov against the real API (host, model id, `responseJsonSchema` from pydantic's schema). Since B11 the live tests run only with `RUN_LIVE_TESTS=1` and `GEMINI_API_KEY` set.
 - Supabase ships pgvector 0.8.2 on Postgres 17; the local image has 0.8.7. Use only features Supabase has.
 - Columns not marked "null" in the B2 prompt are `not null`, including `profiles.display_name` and `chunks.embedding` (a chunk is stored with its embedding).
@@ -194,8 +211,8 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 
 ## Next
 
-B13 Interview state machine, verdict, abandon.
+B14 API routes, RLS as user, limits.
 
 ## Next prompt
 
-Waiting for the user to paste the B13 prompt.
+Waiting for the user to paste the B14 prompt.

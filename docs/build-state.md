@@ -21,7 +21,7 @@ Last updated: 30 Nov 2026
 | B13 Interview state machine, verdict, abandon | Done; merged into `main` (CI green) |
 | B14 API routes, RLS as user, limits | Done; merged into `main` (CI green) |
 | B15 Bug-fix pool and judging | Done; merged into `main` (CI green) |
-| B16 Frontend A: sign-in, projects, signed upload with consent | Done on `block/B16-web-a`; waiting for push, CI and merge |
+| B16 Frontend A: sign-in, projects, signed upload with consent | Done; merged into `main` (CI green) |
 | B17 Frontend B: picker, interview, bug-fix, report with verdict | Next |
 
 ## Usage log
@@ -38,7 +38,8 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B13 (30 Nov): started 10:27 at 67%, done 10:36 at 69%.
 - B14 (30 Nov): started 10:46 at 69%, done 10:58 at 70%.
 - B15 (30 Nov): started 11:05 at 70%, done 11:19 at 72%.
-- B16 (30 Nov): started 12:59 at 76%, done 13:18 at (end % from the user).
+- B16 (30 Nov): started 12:59 at 76%, done 13:18 at 82%.
+- B17 (30 Nov): started 13:42 at 82% (hard stop at 92%).
 
 ## B1: what is done
 

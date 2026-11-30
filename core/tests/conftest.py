@@ -1,3 +1,4 @@
+import os
 from collections.abc import Iterator
 from typing import Any
 
@@ -63,3 +64,15 @@ def job_row(conn: psycopg.Connection[TupleRow], job_id: int) -> dict[str, Any]:
     return {
         column.name: value for column, value in zip(cur.description, row, strict=True)
     }
+
+
+def live_tests_enabled() -> bool:
+    """Live Gemini tests make real calls: they run only when asked for, never in CI."""
+    return os.environ.get("RUN_LIVE_TESTS") == "1" and bool(
+        os.environ.get("GEMINI_API_KEY")
+    )
+
+
+live = pytest.mark.skipif(
+    not live_tests_enabled(), reason="set RUN_LIVE_TESTS=1 and GEMINI_API_KEY to run"
+)

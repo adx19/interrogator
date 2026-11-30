@@ -1,12 +1,12 @@
 import json
 import logging
-import os
 import urllib.error
 from datetime import UTC, datetime
 from email.message import Message
 from typing import Any
 
 import pytest
+from conftest import live
 from pydantic import BaseModel
 
 from core.llm import BUSY_MESSAGE, LLMBusyError, LLMError, LLMResponseError, gemini
@@ -289,9 +289,7 @@ def test_urllib_transport_returns_error_statuses(
     assert headers["retry-after"] == "3"
 
 
-@pytest.mark.skipif(
-    not os.environ.get("GEMINI_API_KEY"), reason="GEMINI_API_KEY not set"
-)
+@live
 def test_live_gemini_smoke() -> None:
     """One real call, local only: CI has no key."""
     llm = GeminiClient(consume=lambda: None)

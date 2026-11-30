@@ -41,7 +41,7 @@ It runs ruff (format and lint), mypy and pytest for `core/`, `api/`, `worker/` a
 
 The first run downloads the embedding model (BAAI/bge-small-en-v1.5, about 65 MB) into `.cache/models` inside the repo; later runs reuse it.
 
-No test calls Gemini unless `GEMINI_API_KEY` is set in `.env`: then one live smoke test makes a single real call (it counts against the free daily quota). CI has no key, so it is skipped there.
+No test calls Gemini unless both `RUN_LIVE_TESTS=1` and `GEMINI_API_KEY` are set in `.env`; then `./check.sh` also runs the live Gemini tests, which make real calls against the free daily quota. CI sets neither, so they are skipped there.
 
 ## Limits
 

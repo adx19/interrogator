@@ -124,7 +124,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - `core/core/llm/untrusted.py`: `wrap_untrusted(text)` puts text between `<<<UNTRUSTED marker>>>` and `<<<END UNTRUSTED marker>>>` lines with a fresh 32-hex-character marker per call, never one that appears in the text. `UNTRUSTED_RULE` is the shared system rule.
 - `0008_llm_quota.sql`: `app.consume_llm_call()` is a SECURITY DEFINER SQL function with `search_path = ''`, execute granted to `authenticated` only. One upsert on `app.usage` (`scope = 'global'`, day = Pacific day) adds 1 only while calls < 400 and returns the new count, or null when refused. The cap lives only there.
 - `core/core/quota.py`: `pacific_day(now)`, `next_reset(now)` (next Pacific midnight, in UTC), `QuotaExceededError(reset_at)`, and `consume_llm_call(conn)`, which raises the quota error with the reset time computed from the database's clock.
-- Tests: core 88 + 1 live test skipped without a key (15 Gemini with a fake transport and fake clock, 21 quota including both daylight-saving days of 2026, 5 untrusted), db 55 (6 quota: first call creates the Pacific day row, refused at 400, two concurrent calls at 399 give exactly one success, authenticated can execute but can't read or write `app.usage`, anon can't execute, definer with fixed search_path). No test calls Gemini unless `GEMINI_API_KEY` is set.
+- Tests: core 88 + 1 live test skipped without a key (15 Gemini with a fake transport and fake clock, 21 quota including both daylight-saving days of 2026, 5 untrusted), db 55 (6 quota: first call creates the Pacific day row, refused at 400, two concurrent calls at 399 give exactly one success, authenticated can execute but can't read or write `app.usage`, anon can't execute, definer with fixed search_path). No test calls Gemini unless `GEMINI_API_KEY` is set (opt-in since B11: `RUN_LIVE_TESTS=1` is needed too).
 
 ## Notes for later blocks
 
@@ -132,7 +132,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B14: map `LLMBusyError` to 503 with its message, `QuotaExceededError` to a quota error showing `reset_at`, and other `LLMError`s to a generic error. Never return Gemini's reply text in an error.
 - Gemini's docs (checked 30 Nov) list two kinds of 429: per-minute rate limit and daily quota. Both are retried twice, then give the busy error. The docs mention no `Retry-After` header; it is honoured if it ever appears.
 - B13: count sessions per user per Pacific day with `core.quota.pacific_day`.
-- The live smoke test (`core/tests/test_gemini.py::test_live_gemini_smoke`) passed on 30 Nov against the real API (host, model id, `responseJsonSchema` from pydantic's schema). With `GEMINI_API_KEY` in `.env`, every `./check.sh` makes that one real call.
+- The live smoke test (`core/tests/test_gemini.py::test_live_gemini_smoke`) passed on 30 Nov against the real API (host, model id, `responseJsonSchema` from pydantic's schema). Since B11 the live tests run only with `RUN_LIVE_TESTS=1` and `GEMINI_API_KEY` set.
 - Supabase ships pgvector 0.8.2 on Postgres 17; the local image has 0.8.7. Use only features Supabase has.
 - Columns not marked "null" in the B2 prompt are `not null`, including `profiles.display_name` and `chunks.embedding` (a chunk is stored with its embedding).
 - `chunks.tsv` uses the `english` text search config; B9 must query with the same config.

@@ -22,7 +22,7 @@ Last updated: 30 Nov 2026
 | B14 API routes, RLS as user, limits | Done; merged into `main` (CI green) |
 | B15 Bug-fix pool and judging | Done; merged into `main` (CI green) |
 | B16 Frontend A: sign-in, projects, signed upload with consent | Done; merged into `main` (CI green) |
-| B17 Frontend B: picker, interview, bug-fix, report with verdict | Done on `block/B17-web-b`; waiting for push, CI and merge |
+| B17 Frontend B: picker, interview, bug-fix, report with verdict | Done; merged into `main` (CI green) |
 | B18 Deploy | Next |
 
 ## Usage log
@@ -40,7 +40,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B14 (30 Nov): started 10:46 at 69%, done 10:58 at 70%.
 - B15 (30 Nov): started 11:05 at 70%, done 11:19 at 72%.
 - B16 (30 Nov): started 12:59 at 76%, done 13:18 at 82%.
-- B17 (30 Nov): started 13:42 at 82% (hard stop at 92%), done 13:56 at (end % from the user).
+- B17 (30 Nov): started 13:42 at 82% (hard stop at 92%), done 13:56 at 85%.
 
 ## B1: what is done
 

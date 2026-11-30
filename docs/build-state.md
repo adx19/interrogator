@@ -18,7 +18,7 @@ Last updated: 30 Nov 2026
 | B10 LLM adapter and quota | Done; merged into `main` (CI green) |
 | B11 Question generator and grounding | Done; merged into `main` (CI green) |
 | B12 Judge | Done; merged into `main` (CI green) |
-| B13 Interview state machine, verdict, abandon | Done on `block/B13-session`; waiting for push, CI and merge |
+| B13 Interview state machine, verdict, abandon | Done; merged into `main` (CI green) |
 | B14 API routes, RLS as user, limits | Next |
 
 ## Usage log
@@ -32,7 +32,8 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B10 (30 Nov): started 09:00 at 62%, done 09:15 at 63%.
 - B11 (30 Nov): started 09:37 at 63%, done 09:50 at 64%.
 - B12 (30 Nov): started 10:05 at 64%, done 10:17 at 67% (one more prompt commit at 10:26).
-- B13 (30 Nov): started 10:27 at 67%, done 10:36 at (end % from the user).
+- B13 (30 Nov): started 10:27 at 67%, done 10:36 at 69%.
+- B14 (30 Nov): started 10:46 at 69%.
 
 ## B1: what is done
 

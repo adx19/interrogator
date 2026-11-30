@@ -16,7 +16,8 @@ Last updated: 30 Nov 2026
 | B8 Embed and store | Done; merged into `main` (CI green) |
 | B9 Retrieval | Done; merged into `main` (CI green) |
 | B10 LLM adapter and quota | Done; merged into `main` (CI green) |
-| B11 Question generator and grounding | Next |
+| B11 Question generator and grounding | Done on `block/B11-questions`; waiting for push, CI and merge |
+| B12 Judge | Next |
 
 ## Usage log
 
@@ -27,6 +28,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - B9: started 19:09 at 48%, done 19:15 at 49%.
 - End of 29 Nov: 56%.
 - B10 (30 Nov): started 09:00 at 62%, done 09:15 at 63%.
+- B11 (30 Nov): started 09:37 at 63%, done 09:50 at (end % from the user).
 
 ## B1: what is done
 
@@ -126,8 +128,23 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - `core/core/quota.py`: `pacific_day(now)`, `next_reset(now)` (next Pacific midnight, in UTC), `QuotaExceededError(reset_at)`, and `consume_llm_call(conn)`, which raises the quota error with the reset time computed from the database's clock.
 - Tests: core 88 + 1 live test skipped without a key (15 Gemini with a fake transport and fake clock, 21 quota including both daylight-saving days of 2026, 5 untrusted), db 55 (6 quota: first call creates the Pacific day row, refused at 400, two concurrent calls at 399 give exactly one success, authenticated can execute but can't read or write `app.usage`, anon can't execute, definer with fixed search_path). No test calls Gemini unless `GEMINI_API_KEY` is set (opt-in since B11: `RUN_LIVE_TESTS=1` is needed too).
 
+## B11: what is done
+
+- First commit: live Gemini tests are opt-in. They run only when `RUN_LIVE_TESTS=1` and `GEMINI_API_KEY` are both set (`live` marker in `core/tests/conftest.py`), so a key in `.env` alone no longer makes `./check.sh` call Gemini.
+- `core/core/llm/prompts.py`: every prompt text, with `PROMPT_VERSION = "questions-1"`: role labels, the depth per level (intern: what each part does and why; junior: how it works, with one trade-off; mid: trade-offs and failure modes, what breaks under load; senior: system-level trade-offs, operability and cost, 10x scale), the system prompt (rules plus `UNTRUSTED_RULE`), the standard and follow-up user prompts, the allowed openers, and the rejection reasons sent back on a retry.
+- Prompts: chunk ids stay outside the delimiters (ours); each chunk's path, lines, kind, symbol and code go inside one untrusted block. The project name, earlier questions, the previous answer and the judge's reason are also wrapped. The weakest dimension is plain text (B12 gives it from a fixed set).
+- `core/core/questions.py` (pure functions, nothing stored):
+  - `available_topics(conn, project_id, role)`: the role's topics, in their order, with a stored match at or above `MIN_TOPIC_SCORE` (B9's `topic_chunks`). Bug fixing is not a topic.
+  - `generate_question(llm, project_name, role, level, topic, chunks, history, kind)`: one `generate_json` call per attempt through the B10 adapter (quota checked per attempt), reply schema `GeneratedQuestion` (question, topic_id, 1 to 3 cited_chunk_ids). `standard`: chunks are the topic's chunks, history lists the questions asked so far (ask about something else). `follow_up`: `history[-1]` is the turn being followed up, with the weakest dimension and reason; the caller passes its cited chunks plus `related_chunks`.
+  - `validate_question` runs on every reply and returns a rejection code: `length` (20 to 400 characters), `options` (lettered or numbered options), `or_choice` (any word "or"), `list` (three short items in a comma list), `hint` (such as, for example, for instance, e.g., i.e.), `one_question` (one sentence, at most one question mark, no line breaks, ends with ? or .), `yes_no` (Is, Are, Do, Does, Did, Can, Could, Would, Should, Will), `not_open` (must start with What, How, Why, Walk me through, Explain, Describe, When, Where or Which), `unknown_chunk`, `wrong_topic` (topic_id must be the given topic), `no_name` (names a cited chunk's file path, file name, symbol or method name, as a whole word).
+  - On a rejection, or a reply that doesn't match the schema, it tries again with the reason added to the prompt, up to 3 attempts in all, then raises `QuestionGenerationError` ("No valid question after 3 attempts (last: <code>).").
+- Tests: core 121 + 2 live tests skipped (28 question tests with a fake LLM: a valid question and every opener pass, 19 rejection examples, regenerate with the reason, malformed reply retried, third failure raises, 3 quota calls through `GeminiClient` with a fake transport, standard and follow-up prompt contents and delimiters, level texts differ, `available_topics` keeps scores at the minimum and drops those below and other roles' topics; 5 live-gate tests). The live question test runs only with `RUN_LIVE_TESTS=1`.
+
 ## Notes for later blocks
 
+- B13: for a follow-up, B13 loads the followed-up question's cited chunks by id (no B9 helper does that yet) and adds `related_chunks`; store `PROMPT_VERSION` with each question if the schema gets a column for it.
+- The `or_choice` rule rejects every "or", also in a fair question ("when the token is missing or expired"). The prompt forbids "or", and a rejection costs one more Gemini call; loosen the rule if the live runs show many rejections.
+- B5 rejects a whole archive when it holds any symlink. On 30 Nov `fastapi/full-stack-fastapi-template` failed ingest for that reason: its 4 links are agent skill links under `.agents/skills/` and `.claude/skills/`. Skipping links (never creating them) instead of rejecting the archive would be just as safe; it needs the user's OK because it changes B5.
 - B14: run `consume_llm_call` on its own short as-user transaction (or autocommit) and commit it at once: the upsert locks the day's row until commit, so inside the request's transaction it would make every other user's LLM call wait, and a rollback would un-count a real Gemini call.
 - B14: map `LLMBusyError` to 503 with its message, `QuotaExceededError` to a quota error showing `reset_at`, and other `LLMError`s to a generic error. Never return Gemini's reply text in an error.
 - Gemini's docs (checked 30 Nov) list two kinds of 429: per-minute rate limit and daily quota. Both are retried twice, then give the busy error. The docs mention no `Retry-After` header; it is honoured if it ever appears.
@@ -148,7 +165,7 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 - After a successful B5 ingest the project stays `fetching`, because the later stages (B6 to B8) set the next statuses.
 - GitHub allows 60 unauthenticated API requests an hour (2 per ingest); an optional GITHUB_TOKEN raises it to 5,000 if needed.
 - `jobs.last_error` keeps the raw error type and first line (internal only, never shown to users).
-- B11: `MIN_TOPIC_SCORE` (0.55) was calibrated on a 5-file fixture; check it on real projects. bge-small's scores are bunched together, so the gap between real and weak matches is small.
+- Topic minimum rechecked on 30 Nov (B11; rule not changed): best score per topic, scored exactly as at ingest, on this repo at `0945a76` (450 chunks) and on `fastapi/full-stack-fastapi-template` HEAD with its 4 links skipped (641 chunks). 41 of 42 scores are at or above 0.55 (only scaling_cost on the template, 0.533), including frontend topics on this repo, whose `web/` is still a placeholder page (0.59 to 0.66). Mean and spread of the 21 best scores: 0.643 and 0.031 (this repo), 0.634 and 0.040 (template). A relative rule (best score above mean + 1 spread, 0.674 on both) keeps 4 topics on each and drops api_design on both, though both are FastAPI apps. Neither rule separates real topics from absent ones with bge-small; 0.55 kept for now (it drops almost nothing, but every question still cites real chunks). Revisit if B13's live sessions show off-topic questions.
 - Because the API never embeds, free-text questions from users can only use `search_text` (keywords and names), not vector search.
 - Faster embedding later, if needed: fastembed's `parallel` option uses several processes; on Windows it needs a real script entry point (it hung when run from stdin).
 - Not chunked as functions: components wrapped in a call (for example `memo(() => ...)` or `forwardRef(...)`); they still appear in the file summary only if they are a top-level function or class, so a wrapped component is missing there too.
@@ -157,8 +174,8 @@ Weekly usage % (from the user) and local time (IST) at the start and end of each
 
 ## Next
 
-B11 Question generator and grounding.
+B12 Judge.
 
 ## Next prompt
 
-Waiting for the user to paste the B11 prompt.
+Waiting for the user to paste the B12 prompt.

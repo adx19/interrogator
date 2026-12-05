@@ -2,6 +2,17 @@
 
 A user signs in, uploads a public GitHub repo or a zip of their project, picks a job role (backend, frontend, full-stack, DevOps and cloud) and a level (intern, junior, mid, senior), and an AI interviewer asks questions grounded in their own code, with adaptive follow-ups and one bug-fix task. Each answer is scored against a rubric, and the report ends with a predicted Pass, Waitlist or Fail and the reason. For students and early-career developers preparing for interviews.
 
+## What it does, and where AI is used
+
+1. Sign in (GitHub, Google or email), then add a project: a public GitHub link or a zip. Keys, tokens and `.env` files are removed before anything is read.
+2. A worker splits the code into sections and stores them with embeddings (a small local model, no AI service involved), and makes one bug-fix task per level by deterministic code changes, no AI.
+3. Pick a role and a level, read the briefing, and sit the interview: 8 questions about your own files, then one bug fix. A weak answer gets a follow-up on the same code.
+4. Each answer is scored on four dimensions with a reason and a quote. The verdict (Pass, Waitlist or Fail) is computed by code from the saved scores, and the report says what would move it to Pass.
+
+**The interviewer is an AI.** Questions and scores come from Google's Gemini API (the free tier). Parts of your code and your answers are sent to it. Secrets are removed first, and everything the model reads is wrapped as data, not instructions. The verdict, the thresholds and the follow-up rules are plain code, not the model. What is sent and kept is written in the app's [data notice](web/components/PrivacyPage.tsx) at `/privacy`.
+
+Also: a Profile page (theme, default role and level, stats), deleting a project, and deleting your account. Deleting an account signs you out at once; the data is removed when the processing worker next runs.
+
 ## Run it locally
 
 You need Git, Docker Desktop, Python 3.12, Node.js 26.13.1 and a Bash shell (Git Bash on Windows). Run every command from the repo root. On macOS or Linux, use `python3.12` instead of `py -3.12` and `.venv/bin/` wherever this README says `.venv/Scripts/`.
@@ -15,7 +26,7 @@ py -3.12 -m venv .venv
 npm install -g corepack@0.36.0
 corepack enable
 pnpm -C web install --frozen-lockfile
-pnpm -C web run e2e:install   # Chromium for the smoke test, inside web/node_modules
+pnpm -C web run e2e:install   # Chromium, Firefox and WebKit for the browser tests, inside web/node_modules
 ```
 
 Start:
@@ -38,7 +49,7 @@ docker compose up -d
 ./check.sh
 ```
 
-It runs ruff (format and lint), mypy and pytest for `core/`, `api/`, `worker/` and `db/` (the `db/` tests use the local Postgres and `DATABASE_URL` from `.env`), then `pnpm -C web run check` (Prettier, ESLint, TypeScript, Vitest, a production build and a Playwright smoke test of every page, with the API and Supabase faked in the browser). GitHub Actions runs the same script on every push and pull request.
+It runs ruff (format and lint), mypy and pytest for `core/`, `api/`, `worker/` and `db/` (the `db/` tests use the local Postgres and `DATABASE_URL` from `.env`), then `pnpm -C web run check` (Prettier, ESLint, TypeScript, Vitest, a production build and its stylesheet check, and the Playwright browser tests, with the API and Supabase faked in the browser). The browser tests cover every page in the light and dark theme: its layout and screenshots, a whole interview from first answer to report, loading, empty and error states, phone and tablet sizes, axe accessibility checks (WCAG 2 A and AA), and that nothing covers a control. Chromium runs all of them; Firefox and WebKit run the first-visit flows. GitHub Actions runs the same script on every push and pull request.
 
 The first run downloads the embedding model (BAAI/bge-small-en-v1.5, about 65 MB) into `.cache/models` inside the repo; later runs reuse it.
 
@@ -57,7 +68,10 @@ Free tiers only, step by step in [docs/deploy.md](docs/deploy.md):
   docker compose --profile worker up -d --build worker   # start; restarts on its own
   docker compose --profile worker logs -f worker         # watch
   docker compose --profile worker stop worker            # stop
+  docker compose exec worker python -m worker.failed_deletions   # list account or upload deletions that failed all retries
   ```
+
+  If your network or antivirus re-signs HTTPS traffic (Avast's Web Shield does), the container rejects every download. Put that root certificate as a `.crt` file in `certs/` (git-ignored) and rebuild the image; `worker/Dockerfile` installs it.
 
 Pushing `main` deploys both hosts; there is no deploy step in CI.
 
@@ -97,6 +111,7 @@ Supabase dashboard: never add the app schema to the API's exposed schemas. The b
 
 - `./check.sh` passes and CI is green on GitHub.
 - `git status` shows only the files you meant to change.
+- `docker compose exec worker python -m worker.failed_deletions` says there are no failed deletions. The worker also logs `DELETION FAILED FOR GOOD` when one gives up.
 - After a deploy: the API's `/health` returns `{"status": "ok"}`, its `/docs` returns 404, and the web sign-in page loads.
 - Export the Supabase database before big changes.
 
@@ -104,4 +119,4 @@ Next.js telemetry is turned off in the web scripts (`NEXT_TELEMETRY_DISABLED=1`)
 
 ## Credits
 
-Fonts: Inter and JetBrains Mono, both under the SIL Open Font License 1.1, downloaded by `next/font` at build time and served with the app (no font files in the repo, no requests to Google from the browser).
+Fonts: Space Grotesk (headings), DM Sans (text) and JetBrains Mono (code), all under the SIL Open Font License 1.1, downloaded by `next/font` at build time and served with the app (no font files in the repo, no requests to Google from the browser). Details in [docs/credits.md](docs/credits.md), which also credits the `diff` package behind the bug-fix editor's "Your changes" view.

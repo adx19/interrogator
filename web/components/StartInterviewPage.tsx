@@ -4,21 +4,20 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
+import type { Me } from "../lib/account";
 import { api } from "../lib/api";
 import { ApiError } from "../lib/apiClient";
 import type { Project } from "../lib/pipeline";
 import type { Level, Question, Role, SessionSummary } from "../lib/sessions";
 import { InterviewPicker } from "./InterviewPicker";
-import { ErrorCard, PageBody, Skeleton } from "./States";
+import { ErrorCard, PAGE, PageBody, Skeleton } from "./States";
 import { TopBar } from "./TopBar";
-
-type Usage = { sessions_today: number; sessions_limit: number };
 
 export function StartInterviewPage() {
   const router = useRouter();
   const projectId = useSearchParams().get("project");
   const [project, setProject] = useState<Project | null>(null);
-  const [usage, setUsage] = useState<Usage | null>(null);
+  const [me, setMe] = useState<Me | null>(null);
   const [lastReport, setLastReport] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
@@ -27,12 +26,12 @@ export function StartInterviewPage() {
     if (!projectId) return;
     Promise.all([
       api.request<Project>(`/projects/${projectId}`),
-      api.request<Usage>("/usage"),
+      api.request<Me>("/me"),
       api.request<SessionSummary[]>("/sessions"),
     ])
-      .then(([loadedProject, loadedUsage, sessions]) => {
+      .then(([loadedProject, loadedMe, sessions]) => {
         setProject(loadedProject);
-        setUsage(loadedUsage);
+        setMe(loadedMe);
         setLastReport(
           sessions.find((s) => s.status === "completed")?.id ?? null,
         );
@@ -91,16 +90,12 @@ export function StartInterviewPage() {
 
   const limitReached =
     error?.code === "session_limit" ||
-    (usage !== null && usage.sessions_today >= usage.sessions_limit);
+    (me !== null && me.usage.sessions_today >= me.usage.sessions_limit);
 
   return (
     <>
-      <TopBar
-        title="Start interview"
-        breadcrumb={<p className="text-sm text-muted">{project?.name ?? ""}</p>}
-      />
-      <PageBody>
-        {limitReached && (
+      {limitReached && (
+        <div className="mx-auto w-full max-w-[760px] px-5 pt-6">
           <div role="alert" className="notice">
             <p className="font-semibold">
               You&apos;ve used today&apos;s 2 sessions
@@ -119,24 +114,29 @@ export function StartInterviewPage() {
               </Link>
             )}
           </div>
-        )}
-        {error && error.code !== "session_limit" && (
+        </div>
+      )}
+      {error && error.code !== "session_limit" && (
+        <div className={`${PAGE} pt-6`}>
           <ErrorCard message={error.message} inline />
-        )}
-        {!project || !usage ? (
-          !error && <Skeleton rows={6} />
-        ) : (
-          <InterviewPicker
-            sessionsLeft={Math.max(
-              0,
-              usage.sessions_limit - usage.sessions_today,
-            )}
-            busy={busy || project.status !== "ready"}
-            onStart={start}
-            onBack={() => router.push("/projects")}
-          />
-        )}
-      </PageBody>
+        </div>
+      )}
+      {!project || !me ? (
+        !error && <Skeleton rows={6} />
+      ) : (
+        <InterviewPicker
+          projectName={project.name}
+          sessionsLeft={Math.max(
+            0,
+            me.usage.sessions_limit - me.usage.sessions_today,
+          )}
+          busy={busy || project.status !== "ready"}
+          defaultRole={me.preferences.default_role}
+          defaultLevel={me.preferences.default_level}
+          onStart={start}
+          onBack={() => router.push("/projects")}
+        />
+      )}
     </>
   );
 }

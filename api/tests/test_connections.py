@@ -32,7 +32,8 @@ def test_the_api_opens_connections_somewhere() -> None:
 def test_every_connection_gives_up_quickly_instead_of_hanging() -> None:
     for where, call in connect_calls():
         timeout = keyword(call, "connect_timeout")
-        assert isinstance(timeout, ast.Constant) and 0 < timeout.value <= 10, where
+        assert isinstance(timeout, ast.Constant), where
+        assert isinstance(timeout.value, int) and 0 < timeout.value <= 10, where
 
 
 def test_no_connection_uses_prepared_statements() -> None:

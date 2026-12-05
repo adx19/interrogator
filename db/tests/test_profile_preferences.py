@@ -56,7 +56,7 @@ def test_invalid_values_are_refused(db_url: str, assignment: str) -> None:
     with psycopg.connect(db_url) as conn:
         user = seed_user(conn)
         with pytest.raises(
-            psycopg.errors.CheckViolation | psycopg.errors.NotNullViolation
+            (psycopg.errors.CheckViolation, psycopg.errors.NotNullViolation)
         ):
             conn.execute(
                 f"update app.profiles set {assignment} where id = %s",

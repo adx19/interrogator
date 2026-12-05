@@ -226,7 +226,7 @@ export function HomePage() {
             </p>
             <Link
               href="/privacy"
-              className="font-semibold text-accent underline-offset-2 hover:underline"
+              className="inline-flex min-h-11 items-center font-semibold text-accent underline-offset-2 hover:underline"
             >
               Read the data notice
             </Link>

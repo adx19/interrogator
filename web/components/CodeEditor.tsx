@@ -65,7 +65,7 @@ export function CodeEditor({
               role="tab"
               aria-selected={view === id}
               onClick={() => setView(id)}
-              className="min-h-9 rounded-control px-3.5 text-[13px] font-medium text-muted aria-selected:bg-surface-2 aria-selected:font-semibold aria-selected:text-text"
+              className="min-h-10 rounded-control px-3.5 text-[13px] font-medium text-muted aria-selected:bg-surface-2 aria-selected:font-semibold aria-selected:text-text"
             >
               {label}
             </button>

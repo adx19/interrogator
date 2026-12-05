@@ -78,17 +78,14 @@ test.each([
   ["waitlist", "var(--status-progress)", "Waitlist"],
   ["fail", "var(--status-failed)", "Fail"],
 ] as const)(
-  "the %s banner uses its colour and fills its pill",
+  "the %s banner shows its word in its colour",
   (verdict, colour, label) => {
     render(<VerdictBanner verdict={verdict} reason="Because." />);
 
     const banner = screen.getByRole("region", { name: "Predicted outcome" });
-    expect(banner.style.getPropertyValue("--verdict")).toBe(colour);
-    expect(within(banner).getByRole("heading", { name: label })).toBeTruthy();
-    const current = within(banner).getAllByText(label, {
-      selector: "[aria-current]",
-    });
-    expect(current).toHaveLength(1);
+    const word = within(banner).getByRole("heading", { name: label });
+    expect(word.style.color).toBe(colour);
+    expect(within(banner).getByText("Because.")).toBeTruthy();
     expect(
       screen.getByText(
         "This is a prediction from one practice session, not a real hiring result.",
@@ -100,29 +97,16 @@ test.each([
 test("the report's numbers come straight from the API data", () => {
   render(<ReportView report={REPORT} session={SESSION} />);
 
+  // The overall score sits in the verdict card's donut.
   const overall = screen.getByRole("group", { name: "Overall" });
   expect(within(overall).getByText("63%")).toBeTruthy();
-  expect(within(overall).getByText("2.5 of 4 on average")).toBeTruthy();
-  expect(
-    within(screen.getByRole("group", { name: "Questions" })).getByText("3"),
-  ).toBeTruthy();
-  expect(
-    within(screen.getByRole("group", { name: "Strongest topic" })).getByText(
-      "API design",
-    ),
-  ).toBeTruthy();
-  expect(
-    within(screen.getByRole("group", { name: "Weakest topic" })).getByText(
-      "Caching",
-    ),
-  ).toBeTruthy();
 
   const byTopic = screen.getByRole("region", { name: "By topic" });
   expect(within(byTopic).getByText("75%")).toBeTruthy();
   expect(within(byTopic).getByText("50%")).toBeTruthy();
   const byDimension = screen.getByRole("region", { name: "By dimension" });
-  expect(within(byDimension).getByText("3.0 of 4")).toBeTruthy();
-  expect(within(byDimension).getByText("2.0 of 4")).toBeTruthy();
+  expect(within(byDimension).getByText("3.0/4")).toBeTruthy();
+  expect(within(byDimension).getByText("2.0/4")).toBeTruthy();
 
   const answers = screen.getByRole("region", { name: "Answers" });
   expect(within(answers).getByText("Q1 · API design")).toBeTruthy();

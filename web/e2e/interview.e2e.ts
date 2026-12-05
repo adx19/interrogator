@@ -122,6 +122,24 @@ test("interview: chat, panel, keyboard to Submit answer, and the leave warning",
   ).toBeEnabled();
 });
 
+test("interview: Ctrl+Enter submits the answer", async ({ page }) => {
+  await fakeBackends(page);
+  await page.goto("/interviews/s-active");
+  await page
+    .getByLabel("Your answer")
+    .fill("It checks the timestamp against the TTL.");
+
+  const sent = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      request.url().endsWith("/sessions/s-active/answers"),
+  );
+  await page.keyboard.press("Control+Enter");
+  expect((await sent).postDataJSON()).toMatchObject({
+    text: "It checks the timestamp against the TTL.",
+  });
+});
+
 test("interview: leaving asks for confirmation", async ({ page }) => {
   await fakeBackends(page);
   await page.goto("/interviews/s-active");

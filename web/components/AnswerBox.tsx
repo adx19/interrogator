@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useState } from "react";
 
 const MAX = 4000;
 
@@ -14,10 +14,21 @@ export function AnswerBox({
 }) {
   const [text, setText] = useState("");
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
+  function send() {
     if (!text.trim() || busy) return;
     onSubmit(text);
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    send();
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      send();
+    }
   }
 
   return (
@@ -31,12 +42,14 @@ export function AnswerBox({
         maxLength={MAX}
         value={text}
         onChange={(event) => setText(event.target.value)}
+        onKeyDown={onKeyDown}
         className="w-full resize-y rounded-card border border-border bg-surface p-4 text-[17px] leading-relaxed text-text focus-visible:border-accent"
       />
       <div className="flex flex-wrap items-center gap-3.5">
         <span className="text-[13px] text-muted" aria-live="polite">
           {text.length} / {MAX.toLocaleString("en-US")}
         </span>
+        <span className="text-[13px] text-muted">Ctrl + Enter to submit</span>
         <span className="text-[13px] text-muted">
           Scores are shown in the report at the end, not during the interview.
         </span>

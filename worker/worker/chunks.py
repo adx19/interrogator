@@ -29,6 +29,7 @@ _GRAMMARS = {
 }
 
 _JS_FUNCTION_VALUES = {"arrow_function", "function_expression", "generator_function"}
+_REACT_WRAPPERS = {"memo", "forwardRef"}
 _JS_CLASSES = {"class_declaration", "abstract_class_declaration", "class"}
 _TS_TYPES = {"interface_declaration", "type_alias_declaration", "enum_declaration"}
 _HEADING = re.compile(r" {0,3}#{1,6}(?:[ \t]|$)")
@@ -268,6 +269,32 @@ def _is_require(source: _Source, declaration: Node) -> bool:
     return False
 
 
+def _unwrapped_function(source: _Source, value: Node | None) -> Node | None:
+    """The function inside memo(...) or forwardRef(...) (also React.memo), however deeply
+    wrapped, or the function itself when it is not wrapped; None for anything else, such as
+    memo(Card), which wraps a name, or some other call."""
+    while value is not None and value.type == "call_expression":
+        callee = value.child_by_field_name("function")
+        if callee is None:
+            return None
+        if callee.type == "member_expression":
+            owner = callee.child_by_field_name("object")
+            callee = callee.child_by_field_name("property")
+            if callee is None or owner is None or source.node_text(owner) != "React":
+                return None
+        elif callee.type != "identifier":
+            return None
+        if source.node_text(callee) not in _REACT_WRAPPERS:
+            return None
+        arguments = value.child_by_field_name("arguments")
+        value = (
+            arguments.named_children[0]
+            if arguments and arguments.named_children
+            else None
+        )
+    return value if value is not None and value.type in _JS_FUNCTION_VALUES else None
+
+
 def _js_outline(source: _Source, root: Node) -> _Outline:
     outline = _Outline()
     for statement in _top_level(root):
@@ -292,8 +319,12 @@ def _js_outline(source: _Source, root: Node) -> _Outline:
                 outline.items.append(
                     ("function", name, source.take(*source.span(statement)), [], None)
                 )
-        elif node.type in _JS_FUNCTION_VALUES:  # export default () => ...
-            name = source.name(node, "name") or "default"
+        elif node.type in _JS_FUNCTION_VALUES or (
+            node.type == "call_expression"
+            and _unwrapped_function(source, node) is not None
+        ):  # export default () => ... or export default memo(function Page() ...)
+            function = _unwrapped_function(source, node)
+            name = (function and source.name(function, "name")) or "default"
             outline.symbols.append(name)
             outline.items.append(
                 ("function", name, source.take(*source.span(statement)), [], None)
@@ -310,13 +341,11 @@ def _js_outline(source: _Source, root: Node) -> _Outline:
                 c for c in node.named_children if c.type == "variable_declarator"
             ]
             for declarator in declarators:
-                value = declarator.child_by_field_name("value")
+                value = _unwrapped_function(
+                    source, declarator.child_by_field_name("value")
+                )
                 name = source.name(declarator, "name")
-                if (
-                    value is None
-                    or value.type not in _JS_FUNCTION_VALUES
-                    or name is None
-                ):
+                if value is None or name is None:
                     continue
                 # A lone declaration keeps its "export const" line; several share one.
                 outer = statement if len(declarators) == 1 else declarator

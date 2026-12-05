@@ -9,10 +9,10 @@ import urllib.error
 import urllib.request
 import uuid
 
-import psycopg
 from core.queue import Job
 
 from worker import fetch
+from worker.db import connect
 from worker.errors import DOWNLOAD_FAILED, UNEXPECTED, ingest_error
 
 
@@ -65,9 +65,7 @@ def delete_account(job: Job) -> None:
         user_id = str(uuid.UUID(str(job.payload.get("user_id", ""))))
     except ValueError:
         raise ingest_error(UNEXPECTED) from None
-    with psycopg.connect(
-        os.environ["DATABASE_URL"], autocommit=True, connect_timeout=5
-    ) as conn:
+    with connect() as conn:
         for (path,) in conn.execute(
             "select storage_path from app.projects"
             " where owner_id = %s and storage_path is not null",

@@ -473,3 +473,92 @@ def test_long_config_file_is_split_into_parts() -> None:
         (None, "config", 201, 400),
         (None, "config", 401, 450),
     ]
+
+
+REACT = """import React, { memo, forwardRef } from "react";
+
+export const Card = memo(({ title }) => <div>{title}</div>);
+
+const Input = forwardRef(function Input(props, ref) {
+  return <input ref={ref} {...props} />;
+});
+
+export const Row = React.memo(React.forwardRef((props, ref) => <tr ref={ref} />));
+
+const Wrapped = memo(
+  forwardRef((p, r) => {
+    return null;
+  }),
+);
+
+export default memo(function Page() {
+  return <main />;
+});
+
+const Alias = memo(Card);
+const other = wrap(() => 1);
+const fn = (x) => x + 1;
+"""
+
+
+def functions(chunks: list[Chunk]) -> dict[str, Chunk]:
+    return {c.symbol: c for c in chunks if c.kind == "function" and c.symbol}
+
+
+@pytest.mark.parametrize("path", ["Cards.tsx", "Cards.jsx"])
+def test_react_components_wrapped_in_memo_and_forward_ref_are_chunked(
+    path: str,
+) -> None:
+    chunks = (
+        chunk_file(source(path, REACT))
+        if path.endswith("tsx")
+        else chunk_file(SourceFile(path, "javascript", REACT))
+    )
+
+    found = functions(chunks)
+
+    assert {"Card", "Input", "Row", "Wrapped", "Page", "fn"} <= set(found)
+    assert (
+        found["Card"].content
+        == "export const Card = memo(({ title }) => <div>{title}</div>);"
+    )
+    assert (found["Input"].start_line, found["Input"].end_line) == (5, 7)
+    assert found["Input"].content.startswith(
+        "const Input = forwardRef(function Input(props, ref) {"
+    )
+    assert found["Row"].content.startswith(
+        "export const Row = React.memo(React.forwardRef("
+    )
+    assert (found["Wrapped"].start_line, found["Wrapped"].end_line) == (11, 15)
+    assert found["Page"].content.startswith("export default memo(function Page() {")
+
+
+def test_only_real_wrappers_around_a_function_count() -> None:
+    chunks = chunk_file(source("Cards.tsx", REACT))
+
+    found = functions(chunks)
+
+    assert "Alias" not in found  # memo(Card) wraps a name, not a function body
+    assert "other" not in found  # wrap() is not a React wrapper
+    summary = next(c for c in chunks if c.kind == "file_summary")
+    assert "Card" in summary.content and "Input" in summary.content
+
+
+def test_an_anonymous_default_memo_is_named_default() -> None:
+    chunks = chunk_file(source("A.tsx", "export default memo(() => <p />);\n"))
+
+    assert "default" in functions(chunks)
+
+
+def test_a_wrapped_component_inside_a_function_is_not_top_level() -> None:
+    text = "function make() {\n  const Inner = memo(() => <p />);\n  return Inner;\n}\n"
+
+    assert set(functions(chunk_file(source("A.tsx", text)))) == {"make"}
+
+
+def test_a_broken_wrapped_component_still_gets_a_summary() -> None:
+    chunks = chunk_file(
+        source("B.tsx", "export const A = memo(() => <div><span></div>);\nconst = ;\n")
+    )
+
+    assert any(c.kind == "file_summary" for c in chunks)

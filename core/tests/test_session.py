@@ -18,6 +18,7 @@ from core.interview.session import (
     SessionError,
     SessionLimitError,
     UserDB,
+    abandon_idle_sessions,
     abandon_session,
     continue_session,
     llm_quota,
@@ -402,6 +403,37 @@ def test_report_also_abandons_an_idle_session(world: World) -> None:
     result = report(world.db, started.session_id, now=world.clock)
 
     assert result.status == "abandoned" and result.verdict is None
+
+
+def test_listing_abandons_every_idle_session_but_not_the_one_exactly_at_the_limit(
+    world: World,
+) -> None:
+    llm = FakeLLM(world.db.conn)
+    started = start(world, llm)
+    world.clock.advance(minutes=config.IDLE_MINUTES)
+
+    with world.db.transaction() as conn:
+        at_the_limit = abandon_idle_sessions(conn, world.clock())
+    assert at_the_limit == 0
+    assert session_row(world, started.session_id)[0] == "active"
+
+    world.clock.advance(seconds=1)
+    with world.db.transaction() as conn:
+        past_the_limit = abandon_idle_sessions(conn, world.clock())
+    assert past_the_limit == 1
+    assert session_row(world, started.session_id)[:3] == ("abandoned", None, None)
+
+
+def test_abandoning_idle_sessions_leaves_finished_ones_alone(world: World) -> None:
+    llm = FakeLLM(world.db.conn)
+    started = start(world, llm)
+    abandon_session(world.db, started.session_id, now=world.clock)
+    world.clock.advance(hours=2)
+
+    with world.db.transaction() as conn:
+        count = abandon_idle_sessions(conn, world.clock())
+
+    assert count == 0  # already abandoned: not counted again
 
 
 def test_explicit_abandon(world: World) -> None:

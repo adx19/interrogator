@@ -493,3 +493,85 @@ def test_a_running_session_has_no_pass_line_yet(
     ).json()
 
     assert body["status"] == "active" and body["to_pass"] is None
+
+
+def set_idle(database_url: str, session_id: str, minutes: int) -> None:
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "update app.interview_sessions set last_activity_at ="
+            " now() - make_interval(mins => %s) where id = %s",
+            (minutes, session_id),
+        )
+
+
+def test_listing_marks_an_idle_session_abandoned(
+    client: TestClient, database_url: str, llm: FakeLLM
+) -> None:
+    user = add_user(database_url)
+    sid = start(client, user, add_ready_project(database_url, user)).json()[
+        "session_id"
+    ]
+    set_idle(database_url, sid, 31)
+
+    listed = client.get("/sessions", headers=auth(user)).json()
+
+    assert [(r["id"], r["status"], r["verdict"]) for r in listed] == [
+        (sid, "abandoned", None)
+    ]
+    with psycopg.connect(database_url) as conn:  # saved, not only shown
+        row = conn.execute(
+            "select status from app.interview_sessions where id = %s", (sid,)
+        ).fetchone()
+    assert row == ("abandoned",)
+
+
+def test_listing_leaves_a_recent_session_running(
+    client: TestClient, database_url: str, llm: FakeLLM
+) -> None:
+    user = add_user(database_url)
+    sid = start(client, user, add_ready_project(database_url, user)).json()[
+        "session_id"
+    ]
+    set_idle(database_url, sid, 29)
+
+    listed = client.get("/sessions", headers=auth(user)).json()
+
+    assert listed[0]["status"] == "active"
+
+
+def test_listing_never_touches_finished_or_other_users_sessions(
+    client: TestClient, database_url: str, llm: FakeLLM
+) -> None:
+    user, other = add_user(database_url), add_user(database_url)
+    done = finished_session(client, database_url, user)
+    theirs = start(client, other, add_ready_project(database_url, other)).json()[
+        "session_id"
+    ]
+    set_idle(database_url, done, 600)
+    set_idle(database_url, theirs, 600)
+
+    listed = client.get("/sessions", headers=auth(user)).json()
+
+    assert [(r["id"], r["status"]) for r in listed] == [(done, "completed")]
+    with psycopg.connect(database_url) as conn:
+        row = conn.execute(
+            "select status from app.interview_sessions where id = %s", (theirs,)
+        ).fetchone()
+    assert row == ("active",)  # another user's idle session waits for its own owner
+
+
+def test_an_idle_session_cannot_be_answered_after_the_listing_abandoned_it(
+    client: TestClient, database_url: str, llm: FakeLLM
+) -> None:
+    user = add_user(database_url)
+    started = start(client, user, add_ready_project(database_url, user)).json()
+    set_idle(database_url, started["session_id"], 45)
+    client.get("/sessions", headers=auth(user))
+
+    reply = client.post(
+        f"/sessions/{started['session_id']}/answers",
+        json={"question_id": started["question"]["id"], "text": "late"},
+        headers=auth(user),
+    )
+
+    assert reply.status_code == 409

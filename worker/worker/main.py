@@ -53,6 +53,17 @@ def run_once(
     except Exception as error:  # noqa: BLE001 - any handler error is a failed attempt
         permanent = isinstance(error, PermanentError)
         fail(conn, job, worker_id, describe(error), retry=not permanent)
+        if job.kind.startswith("delete_") and (
+            permanent or job.attempts >= job.max_attempts
+        ):
+            # A deletion that will not be retried must be seen: the user asked for it.
+            logger.error(
+                "DELETION FAILED FOR GOOD: kind=%s job=%s attempts=%s"
+                " (list them with: python -m worker.failed_deletions)",
+                job.kind,
+                job.id,
+                job.attempts,
+            )
     else:
         complete(conn, job, worker_id)
     return True

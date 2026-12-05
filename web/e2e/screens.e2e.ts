@@ -95,11 +95,9 @@ for (const theme of ["light", "dark"] as const) {
       const title = page.getByRole("heading", { level: 1 });
       await expect(title).toBeVisible();
       expect(await title.evaluate((e) => getComputedStyle(e).fontSize)).toBe(
-        "30px",
+        "34px",
       );
-      await expect(
-        page.getByRole("button", { name: "Start interview" }),
-      ).toBeVisible();
+      await expect(page.getByRole("button", { name: "Next" })).toBeVisible();
       expect(await bodyBg(page)).toBe(BG[theme]);
       await noSideScroll(page);
       await page.screenshot({
@@ -242,7 +240,7 @@ const PAGES: {
   {
     name: "start interview",
     path: "/interviews/new?project=p-ready",
-    content: (page) => page.getByRole("group", { name: /Which role/ }),
+    content: (page) => page.getByRole("group", { name: "Role" }),
   },
   {
     name: "interviews",

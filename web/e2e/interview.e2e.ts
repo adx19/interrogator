@@ -62,27 +62,50 @@ test("the project panel lists the project's sessions", async ({ page }) => {
   );
 });
 
-test("start interview: pick a role and a level, then start", async ({
-  page,
-}) => {
+test("start interview: role, level, briefing, then enter", async ({ page }) => {
   await fakeBackends(page);
   await page.goto("/interviews/new?project=p-ready");
 
   await expect(
-    page.getByRole("group", { name: "Which role are you interviewing for?" }),
+    page.getByRole("heading", {
+      level: 1,
+      name: "Which role are you interviewing for?",
+    }),
   ).toBeVisible();
-  await page.getByRole("radio", { name: /Backend/ }).check();
+  // The profile's defaults (Backend, Junior) are already chosen.
+  await expect(page.getByRole("radio", { name: /Backend/ })).toBeChecked();
+  await page.getByRole("radio", { name: /Frontend/ }).check();
+  await page.screenshot({ path: `${SHOTS}/start-role.png`, fullPage: true });
+  await page.getByRole("button", { name: "Next" }).click();
+
+  await expect(page.getByRole("radio", { name: /Junior/ })).toBeChecked();
   await page.getByRole("radio", { name: /^Mid/ }).check();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByRole("radio", { name: /Frontend/ })).toBeChecked(); // Back keeps it
+  await page.getByRole("button", { name: "Next" }).click();
+  await expect(page.getByRole("radio", { name: /^Mid/ })).toBeChecked();
+  await page.getByRole("button", { name: "Next" }).click();
+
+  await expect(page.getByText("Frontend · Mid · shop-api")).toBeVisible();
   await expect(
-    page.getByText("Backend · Mid · 8 questions and 1 bug-fix task"),
+    page.getByRole("heading", { name: "Before you go in" }),
   ).toBeVisible();
-  await expect(page.getByText(/1 of 2 sessions left today\./)).toBeVisible();
+  await expect(
+    page.getByRole("main").getByText("1 of 2 interviews left today"),
+  ).toBeVisible();
   await page.screenshot({
     path: `${SHOTS}/start-interview.png`,
     fullPage: true,
   });
 
-  await page.getByRole("button", { name: "Start interview" }).click();
+  const sent = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/sessions"),
+  );
+  await page.getByRole("button", { name: "Enter the interview" }).click();
+  expect((await sent).postDataJSON()).toMatchObject({
+    role: "frontend",
+    level: "mid",
+  });
   await expect(page).toHaveURL(/\/interviews\/s-active$/);
 });
 

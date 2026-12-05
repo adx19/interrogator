@@ -47,7 +47,7 @@ export function Sidebar() {
           />
           <path
             d="M6 7h8M6 10h5M6 13h7"
-            stroke="#ffffff"
+            stroke="var(--on-accent)"
             strokeWidth="1.6"
             strokeLinecap="round"
           />

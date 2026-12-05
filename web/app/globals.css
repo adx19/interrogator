@@ -1,37 +1,68 @@
 @import "tailwindcss";
 
-/* Design system (locked 24 Nov). Every colour is a variable so a light theme can be added
-   later by overriding them under another selector. */
-:root {
+/* Design tokens (redesign, 5 Dec 2026). Every colour is a variable; data-theme="light|dark"
+   on <html> switches them. Dark is also the value when no theme is set. */
+:root,
+:root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0f0f10;
-  --surface: #161618;
-  --raised: #1c1c1f;
-  --border: #2a2a2e;
-  --text: #ededef;
-  --muted: #8a8a93;
-  --faint: #5c5c66;
-  --accent: #5e6ad2;
-  --status-queued: #8a8a93;
-  --status-progress: #f2c94c;
-  --status-ready: #5e6ad2;
-  --status-failed: #eb5757;
-  --band-low: #eb5757;
-  --band-mid: #f2994a;
-  --band-high: #4cb782;
-  --notice-border: #f2c94c;
-  --notice-bg: #221e10;
+  --bg: #101214;
+  --surface: #171a1d;
+  --surface-2: #1e2226;
+  --border: #2b3035;
+  --text: #e7eaec;
+  --text-muted: #9ba4ac;
+  --accent: #2dd4bf;
+  --on-accent: #04201c;
+  --pass: #4ade80;
+  --waitlist: #fbbf24;
+  --fail: #f87171;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f6f7;
+  --surface: #ffffff;
+  --surface-2: #f0f2f4;
+  --border: #dce0e4;
+  --text: #14171a;
+  --text-muted: #586069;
+  --accent: #0f766e;
+  --on-accent: #ffffff;
+  --pass: #15803d;
+  --waitlist: #b45309;
+  --fail: #b91c1c;
+}
+
+/* Names the existing screens already use, now pointing at the tokens. */
+:root {
+  --raised: var(--surface-2);
+  --muted: var(--text-muted);
+  --faint: var(--text-muted);
+  --status-queued: var(--text-muted);
+  --status-progress: var(--waitlist);
+  --status-ready: var(--accent);
+  --status-failed: var(--fail);
+  --band-low: var(--fail);
+  --band-mid: var(--waitlist);
+  --band-high: var(--pass);
+  --notice-border: var(--waitlist);
+  --notice-bg: color-mix(in srgb, var(--waitlist) 12%, var(--surface));
 }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
   --color-raised: var(--raised);
   --color-border: var(--border);
   --color-text: var(--text);
   --color-muted: var(--muted);
   --color-faint: var(--faint);
   --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-pass: var(--pass);
+  --color-waitlist: var(--waitlist);
+  --color-fail: var(--fail);
   --color-queued: var(--status-queued);
   --color-progress: var(--status-progress);
   --color-ready: var(--status-ready);
@@ -42,7 +73,9 @@
   --color-notice-border: var(--notice-border);
   --color-notice-bg: var(--notice-bg);
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-heading:
+    var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 
   --text-xs: 12px;
@@ -52,17 +85,23 @@
   --text-lg: 20px;
   --text-xl: 28px;
 
-  --radius-control: 6px;
-  --radius-card: 10px;
+  --radius-control: 8px;
+  --radius-card: 12px;
 }
 
 html,
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-sans);
+  font-family: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
   font-size: 14px;
   line-height: 1.5;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
 }
 
 /* Visible focus in the accent colour for keyboard users. */
@@ -98,7 +137,7 @@ body {
   }
   .btn-primary {
     background: var(--accent);
-    color: #ffffff;
+    color: var(--on-accent);
   }
   .btn-primary:hover:not(:disabled) {
     filter: brightness(1.1);

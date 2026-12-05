@@ -9,8 +9,15 @@ def test_dockerfile_adds_certificates_from_the_certs_folder() -> None:
     text = (ROOT / "worker" / "Dockerfile").read_text(encoding="utf-8")
     assert "COPY certs/ /usr/local/share/ca-certificates/extra/" in text
     assert "update-ca-certificates" in text
-    # After the install, so changing a certificate does not redo pip.
-    assert text.index("pip install") < text.index("update-ca-certificates")
+    # Before the install: pip itself downloads over HTTPS.
+    assert text.index("update-ca-certificates") < text.index("pip install")
+
+
+def test_pip_and_the_http_libraries_use_the_system_certificates() -> None:
+    text = (ROOT / "worker" / "Dockerfile").read_text(encoding="utf-8")
+    bundle = "/etc/ssl/certs/ca-certificates.crt"
+    for name in ("PIP_CERT", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE"):
+        assert f"{name}={bundle}" in text
 
 
 def test_the_certs_folder_exists_in_a_fresh_clone() -> None:

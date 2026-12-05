@@ -26,23 +26,26 @@ const fail = (message) => {
 const pass = (message) => console.log(`ok    ${message}`);
 let apiBase = null;
 
+// The API address is inlined in the app's JavaScript; read it from there.
+async function findApi(r) {
+  if (
+    apiBase ||
+    !r.url().includes("/_next/static/") ||
+    !r.url().endsWith(".js")
+  )
+    return;
+  const found = (await r.text().catch(() => "")).match(
+    /https:\/\/[a-z0-9-]+\.onrender\.com/,
+  );
+  if (found) apiBase = found[0];
+}
+
 for (const [path, heading] of PAGES) {
   const page = await browser.newPage();
   const errors = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
-  page.on("response", async (r) => {
-    if (
-      apiBase ||
-      !r.url().includes("/_next/static/") ||
-      !r.url().endsWith(".js")
-    )
-      return;
-    const found = (await r.text().catch(() => "")).match(
-      /https:\/\/[a-z0-9-]+\.onrender\.com/,
-    );
-    if (found) apiBase = found[0];
-  });
+  page.on("response", findApi);
   const response = await page.goto(site + path, { waitUntil: "networkidle" });
   if (response?.status() !== 200) fail(`${path}: HTTP ${response?.status()}`);
   else pass(`${path}: HTTP 200`);
@@ -74,6 +77,7 @@ for (const [path, heading] of PAGES) {
 }
 
 const protectedPage = await browser.newPage();
+protectedPage.on("response", findApi);
 await protectedPage.goto(site + "/projects", { waitUntil: "networkidle" });
 await protectedPage.waitForURL(/\/signin$/, { timeout: 15000 }).then(
   () => pass("/projects: a signed-out visitor is sent to sign-in"),

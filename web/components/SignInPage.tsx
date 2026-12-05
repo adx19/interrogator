@@ -171,7 +171,11 @@ export function SignInPage() {
         )}
 
         <p className="text-center text-xs text-muted">
-          By continuing you accept the terms and the data notice.
+          By continuing you accept the terms and the{" "}
+          <Link href="/privacy" className="underline">
+            data notice
+          </Link>
+          .
         </p>
       </div>
     </main>

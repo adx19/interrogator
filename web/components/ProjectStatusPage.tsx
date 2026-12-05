@@ -77,10 +77,13 @@ export function ProjectStatusPage() {
   }
 
   const breadcrumb = (
-    <nav aria-label="Breadcrumb" className="text-sm text-muted">
+    <nav
+      aria-label="Breadcrumb"
+      className="flex items-center text-sm text-muted"
+    >
       <Link
         href="/projects"
-        className="underline-offset-2 hover:text-text hover:underline"
+        className="inline-flex min-h-10 items-center underline-offset-2 hover:text-text hover:underline"
       >
         Projects
       </Link>

@@ -35,10 +35,13 @@ export function ReportPage() {
   }, [id]);
 
   const breadcrumb = (
-    <nav aria-label="Breadcrumb" className="text-sm text-muted">
+    <nav
+      aria-label="Breadcrumb"
+      className="flex items-center text-sm text-muted"
+    >
       <Link
         href="/reports"
-        className="underline-offset-2 hover:text-text hover:underline"
+        className="inline-flex min-h-10 items-center underline-offset-2 hover:text-text hover:underline"
       >
         Reports
       </Link>

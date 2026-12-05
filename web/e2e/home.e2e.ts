@@ -84,3 +84,39 @@ test("the logo in the top bar goes to Home, which sends a signed-in user to Proj
 
   await expect(page).toHaveURL(/\/projects$/);
 });
+
+test("Home leads to the data notice, which a signed-out visitor can read", async ({
+  page,
+}) => {
+  await fakeBackends(page);
+  await page.goto("/");
+
+  await page.getByRole("link", { name: "Read the data notice" }).click();
+
+  await expect(page).toHaveURL(/\/privacy$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Data notice" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      "removed when the processing worker next runs, which can take a while",
+    ),
+  ).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/privacy.png`, fullPage: true });
+  await page
+    .getByRole("contentinfo")
+    .getByRole("link", { name: "Data notice" })
+    .click();
+  await expect(page).toHaveURL(/\/privacy$/);
+  await page.getByRole("link", { name: "Interrogator" }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("the sign-in page links its data notice", async ({ page }) => {
+  await fakeBackends(page);
+  await page.goto("/signin");
+
+  await page.getByRole("link", { name: "data notice" }).click();
+
+  await expect(page).toHaveURL(/\/privacy$/);
+});

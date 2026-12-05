@@ -47,7 +47,7 @@ jobs:
       - name: Install web packages
         run: pnpm -C web install --frozen-lockfile
       - name: Install Chromium for the smoke test
-        run: PLAYWRIGHT_BROWSERS_PATH=0 pnpm -C web exec playwright install --with-deps chromium
+        run: PLAYWRIGHT_BROWSERS_PATH=0 pnpm -C web exec playwright install --with-deps chromium firefox webkit
       - name: Cache the embedding model
         uses: actions/cache@v6.1.0
         with:

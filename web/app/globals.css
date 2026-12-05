@@ -95,13 +95,22 @@
   --radius-card: 12px;
 }
 
+/* The root is the browser's 16px, so Tailwind's rem spacing means what it says (min-h-11 is
+   44px). The text size of the app is set on the body. */
+html {
+  font-size: 16px;
+}
+
 html,
 body {
   background: var(--bg);
   color: var(--text);
   font-family: var(--font-dm-sans), ui-sans-serif, system-ui, sans-serif;
-  font-size: 14px;
   line-height: 1.5;
+}
+
+body {
+  font-size: 14px;
 }
 
 h1,

@@ -47,7 +47,7 @@ export function AnswerBox({
       />
       <div className="flex flex-wrap items-center gap-3.5">
         <span className="text-[13px] text-muted" aria-live="polite">
-          {text.length} / {MAX.toLocaleString("en-US")}
+          {text.length.toLocaleString("en-US")} / {MAX.toLocaleString("en-US")}
         </span>
         <span className="text-[13px] text-muted">Ctrl + Enter to submit</span>
         <span className="text-[13px] text-muted">

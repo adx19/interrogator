@@ -269,6 +269,8 @@ export async function fakeBackends(
         latest_verdict: "waitlist",
         weakest_topic: "caching",
       });
+    if (path === "/me/deletion-request" && method === "POST")
+      return reply({ requested: true }, 202);
     if (path === "/me/preferences" && method === "PATCH")
       return reply({
         theme: "system",

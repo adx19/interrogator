@@ -21,6 +21,7 @@ import {
 import type { ThemeChoice } from "../lib/theme";
 import { topicLabel } from "../lib/topics";
 import { getSupabase } from "../lib/supabase";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { ErrorCard, PageBody, Skeleton } from "./States";
 import { useTheme } from "./ThemeProvider";
 
@@ -66,6 +67,10 @@ export function ProfilePage() {
   const [prefs, setPrefs] = useState<Preferences | null>(null);
   const [error, setError] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const [deleting, setDeleting] = useState<Project | null>(null); // asking about this project
+  const [deleteAccount, setDeleteAccount] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     Promise.all([
@@ -95,6 +100,40 @@ export function ProfilePage() {
       );
     } catch {
       setSaveError(true); // the old value stays on screen
+    }
+  }
+
+  async function removeProject(project: Project) {
+    setBusy(true);
+    setDeleteError(null);
+    try {
+      await api.request(`/projects/${project.id}`, { method: "DELETE" });
+      setData(
+        (current) =>
+          current && {
+            ...current,
+            projects: current.projects.filter((p) => p.id !== project.id),
+          },
+      );
+    } catch {
+      setDeleteError("Couldn't delete that project. Try again.");
+    } finally {
+      setBusy(false);
+      setDeleting(null);
+    }
+  }
+
+  async function removeAccount() {
+    setBusy(true);
+    setDeleteError(null);
+    try {
+      // The worker deletes the data and the sign-in user; this page just asks, then leaves.
+      await api.request("/me/deletion-request", { method: "POST" });
+      await getSupabase().auth.signOut();
+    } catch {
+      setDeleteError("Couldn't delete the account. Try again.");
+      setBusy(false);
+      setDeleteAccount(false);
     }
   }
 
@@ -276,8 +315,7 @@ export function ProfilePage() {
               </span>
               <button
                 type="button"
-                disabled
-                title="Not available yet"
+                onClick={() => setDeleting(project)}
                 className="btn-secondary ml-auto"
               >
                 Delete project
@@ -286,9 +324,14 @@ export function ProfilePage() {
           ))}
         </ul>
         <p className="px-6 py-4 text-sm text-muted">
-          Deleting a project will remove its code chunks and every interview and
-          report made from it. It isn&apos;t available yet.
+          Deleting a project removes its code chunks and every interview and
+          report made from it.
         </p>
+        {deleteError && (
+          <p role="alert" className="px-6 pb-4 text-sm text-fail">
+            {deleteError}
+          </p>
+        )}
       </section>
 
       <section
@@ -300,19 +343,38 @@ export function ProfilePage() {
             Delete my account
           </h2>
           <p className="text-sm text-muted">
-            Will remove your sign-in, every project, all stored code and all
-            reports. It isn&apos;t available yet.
+            Removes your sign-in, every project, all stored code and all
+            reports. This can&apos;t be undone.
           </p>
         </div>
         <button
           type="button"
-          disabled
-          title="Not available yet"
+          onClick={() => setDeleteAccount(true)}
           className="btn-danger"
         >
           Delete account…
         </button>
       </section>
+
+      <ConfirmDialog
+        open={deleting !== null}
+        title="Delete this project?"
+        body="Its code, interviews and reports are removed. This can't be undone."
+        confirmLabel="Delete"
+        busy={busy}
+        onConfirm={() => deleting && void removeProject(deleting)}
+        onCancel={() => setDeleting(null)}
+      />
+      <ConfirmDialog
+        open={deleteAccount}
+        title="Delete your account?"
+        body="Your sign-in, every project, all stored code and all reports are removed. This can't be undone."
+        confirmLabel="Delete account"
+        confirmText={me.email ?? "delete my account"}
+        busy={busy}
+        onConfirm={() => void removeAccount()}
+        onCancel={() => setDeleteAccount(false)}
+      />
     </PageBody>
   );
 }

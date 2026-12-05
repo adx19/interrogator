@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 
 type Me = {
   user_id: string;
@@ -58,13 +58,23 @@ const SESSIONS = [
 
 let stats: object = STATS;
 let failMe = false;
+let failDelete = false;
+let email: string | null = ME.email;
 const request = vi.fn(
   async (path: string, options?: { method?: string; body?: unknown }) => {
     if (path === "/me" && failMe) throw new Error("down");
-    if (path === "/me") return ME;
+    if (path === "/me") return { ...ME, email };
     if (path === "/me/stats") return stats;
     if (path === "/projects") return PROJECTS;
     if (path === "/sessions") return SESSIONS;
+    if (path === "/projects/p1" && options?.method === "DELETE") {
+      if (failDelete) throw new Error("down");
+      return undefined;
+    }
+    if (path === "/me/deletion-request" && options?.method === "POST") {
+      if (failDelete) throw new Error("down");
+      return { requested: true };
+    }
     if (path === "/me/preferences")
       return { ...ME.preferences, ...(options?.body as object) };
     throw new Error(`unexpected ${path}`);
@@ -90,9 +100,22 @@ function show() {
   );
 }
 
+beforeAll(() => {
+  // jsdom has no modal dialogs: model showModal and close with the open attribute.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute("open", "");
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute("open");
+    this.dispatchEvent(new Event("close"));
+  };
+});
+
 beforeEach(() => {
   stats = STATS;
   failMe = false;
+  failDelete = false;
+  email = ME.email;
   request.mockClear();
   signOut.mockClear();
   localStorage.clear();
@@ -212,21 +235,103 @@ test("lists each project with its code chunks and interviews", async () => {
   expect(screen.getByText("96 code chunks · 1 interview")).toBeTruthy();
 });
 
-test("deleting a project or the account is shown but off until it is built", async () => {
+test("deleting a project asks first, then removes it from the list", async () => {
   show();
   await screen.findByText("payments-service");
-  for (const button of screen.getAllByRole("button", {
-    name: /Delete project/,
-  })) {
-    expect((button as HTMLButtonElement).disabled).toBe(true);
-  }
+  fireEvent.click(screen.getAllByRole("button", { name: "Delete project" })[0]);
+
+  const dialog = screen.getByRole("dialog", { name: "Delete this project?" });
+  expect(request).not.toHaveBeenCalledWith("/projects/p1", expect.anything());
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+
+  await waitFor(() =>
+    expect(screen.queryByText("payments-service")).toBeNull(),
+  );
+  expect(request).toHaveBeenCalledWith("/projects/p1", { method: "DELETE" });
+  expect(screen.getByText("todo-react")).toBeTruthy();
+});
+
+test("cancelling the project delete changes nothing", async () => {
+  show();
+  await screen.findByText("payments-service");
+  fireEvent.click(screen.getAllByRole("button", { name: "Delete project" })[0]);
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }),
+  );
+
+  expect(screen.getByText("payments-service")).toBeTruthy();
+  expect(request).not.toHaveBeenCalledWith("/projects/p1", expect.anything());
+});
+
+test("a failed project delete says so and keeps the project", async () => {
+  failDelete = true;
+  show();
+  await screen.findByText("payments-service");
+  fireEvent.click(screen.getAllByRole("button", { name: "Delete project" })[0]);
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }),
+  );
+
   expect(
-    (
-      screen.getByRole("button", {
-        name: /Delete account/,
-      }) as HTMLButtonElement
-    ).disabled,
-  ).toBe(true);
+    await screen.findByText("Couldn't delete that project. Try again."),
+  ).toBeTruthy();
+  expect(screen.getByText("payments-service")).toBeTruthy();
+});
+
+test("deleting the account needs the email typed, then requests it and signs out", async () => {
+  show();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Delete account/ }),
+  );
+  const dialog = screen.getByRole("dialog", { name: "Delete your account?" });
+  const confirm = within(dialog).getByRole("button", {
+    name: "Delete account",
+  }) as HTMLButtonElement;
+  expect(confirm.disabled).toBe(true);
+
+  fireEvent.change(
+    within(dialog).getByLabelText(/Type abhijit@example.com to confirm/),
+    {
+      target: { value: "abhijit@example.com" },
+    },
+  );
+  fireEvent.click(confirm);
+
+  await waitFor(() => expect(signOut).toHaveBeenCalledOnce());
+  expect(request).toHaveBeenCalledWith("/me/deletion-request", {
+    method: "POST",
+  });
+});
+
+test("a failed account request does not sign the user out", async () => {
+  failDelete = true;
+  show();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Delete account/ }),
+  );
+  const dialog = screen.getByRole("dialog");
+  fireEvent.change(within(dialog).getByLabelText(/to confirm/), {
+    target: { value: "abhijit@example.com" },
+  });
+  fireEvent.click(
+    within(dialog).getByRole("button", { name: "Delete account" }),
+  );
+
+  expect(
+    await screen.findByText("Couldn't delete the account. Try again."),
+  ).toBeTruthy();
+  expect(signOut).not.toHaveBeenCalled();
+});
+
+test("without an email the user types a fixed phrase instead", async () => {
+  email = null;
+  show();
+  fireEvent.click(
+    await screen.findByRole("button", { name: /Delete account/ }),
+  );
+  expect(
+    screen.getByLabelText(/Type delete my account to confirm/),
+  ).toBeTruthy();
 });
 
 test("Sign out signs out", async () => {

@@ -3,6 +3,10 @@
 .env.*
 !.env.example
 
+# Local root certificates for the worker image (see worker/Dockerfile)
+certs/*.crt
+certs/*.pem
+
 # Python
 .venv/
 __pycache__/

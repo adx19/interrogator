@@ -20,5 +20,10 @@ RUN pip install --no-cache-dir -c constraints.txt -e ./core -e ./worker \
     && mkdir -p /app/.cache \
     && chown worker:worker /app/.cache
 
+# Extra root certificates, for a network that re-signs HTTPS (an antivirus or a proxy):
+# put the .crt files in certs/ before building. They are never committed.
+COPY certs/ /usr/local/share/ca-certificates/extra/
+RUN update-ca-certificates
+
 USER worker
 CMD ["python", "-m", "worker"]

@@ -32,7 +32,7 @@ test("projects are grouped by status with a detail panel", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Processing" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Ready" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Failed" })).toBeVisible();
-  await expect(page.getByText("Today: 1 of 2 sessions")).toBeVisible();
+  await expect(page.getByText("1 of 2 interviews left today")).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/projects.png`, fullPage: true });
 
   await page.getByRole("button", { name: /shop-api/ }).click();
@@ -51,7 +51,7 @@ test("projects are grouped by status with a detail panel", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Processing" })).toBeHidden();
 });
 
-test("projects on a phone stack the sidebar above the list", async ({
+test("projects on a phone wrap the top bar above the list", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });

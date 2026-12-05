@@ -31,7 +31,10 @@ describe("api client", () => {
       body: { theme: "dark" },
     });
 
-    const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = fetcher.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
     expect(url).toBe("https://api.example/me/preferences");
     expect(init.method).toBe("PATCH");
     expect(init.body).toBe(JSON.stringify({ theme: "dark" }));

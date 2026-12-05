@@ -201,9 +201,7 @@ export function ProfilePage() {
         <div className="flex flex-wrap items-center gap-4 px-6 py-4">
           <div className="flex-1 basis-60">
             <p className="font-medium">Default role and level</p>
-            <p className="text-sm text-muted">
-              Saved to your account.
-            </p>
+            <p className="text-sm text-muted">Saved to your account.</p>
           </div>
           <div className="flex flex-wrap gap-3">
             <label className="flex flex-col gap-1 text-sm text-muted">

@@ -22,6 +22,21 @@ function client(fetcher: typeof fetch, onUnauthorized = vi.fn()) {
 }
 
 describe("api client", () => {
+  test("sends PATCH with a JSON body", async () => {
+    const fetcher = vi.fn(async () => jsonResponse(200, { theme: "dark" }));
+    const { api } = client(fetcher as unknown as typeof fetch);
+
+    await api.request("/me/preferences", {
+      method: "PATCH",
+      body: { theme: "dark" },
+    });
+
+    const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.example/me/preferences");
+    expect(init.method).toBe("PATCH");
+    expect(init.body).toBe(JSON.stringify({ theme: "dark" }));
+  });
+
   test("sends the access token and parses JSON", async () => {
     const fetcher = vi.fn(async () => jsonResponse(200, { ok: true }));
     const { api } = client(fetcher as unknown as typeof fetch);

@@ -34,19 +34,18 @@ function apply(choice: ThemeChoice) {
   document.documentElement.dataset.theme = resolveTheme(choice, dark);
 }
 
+function readSaved(): ThemeChoice {
+  if (typeof window === "undefined") return "system";
+  try {
+    return parseTheme(localStorage.getItem(THEME_KEY));
+  } catch {
+    return "system"; // storage blocked
+  }
+}
+
 /** Holds the Light, Dark or System choice and keeps the page's data-theme in step with it. */
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeChoice>("system");
-
-  useEffect(() => {
-    let saved: string | null = null;
-    try {
-      saved = localStorage.getItem(THEME_KEY);
-    } catch {
-      // storage blocked: stay on system
-    }
-    setThemeState(parseTheme(saved));
-  }, []);
+  const [theme, setThemeState] = useState<ThemeChoice>(readSaved);
 
   useEffect(() => {
     apply(theme);

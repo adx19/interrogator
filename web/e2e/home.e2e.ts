@@ -1,0 +1,56 @@
+import { expect, test } from "@playwright/test";
+
+import { SHOTS, failOnConsoleErrors, fakeBackends, signIn } from "./fakes";
+
+failOnConsoleErrors();
+
+test("signed-out visitors see Home, and Log in leads to sign-in", async ({
+  page,
+}) => {
+  await fakeBackends(page);
+  await page.goto("/");
+
+  await expect(
+    page.getByRole("heading", { level: 1, name: /Sit the interview/ }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  await page.screenshot({ path: `${SHOTS}/home.png`, fullPage: true });
+  await page.getByRole("banner").getByRole("link", { name: "Log in" }).click();
+  await expect(page).toHaveURL(/\/signin$/);
+});
+
+test("signed-in users go from Home to Projects", async ({ page }) => {
+  await signIn(page);
+  await fakeBackends(page);
+  await page.goto("/");
+
+  await expect(page).toHaveURL(/\/projects$/);
+});
+
+test("the signed-in shell shows the nav, the counter and the account menu", async ({
+  page,
+}) => {
+  await signIn(page);
+  await fakeBackends(page);
+  await page.goto("/projects");
+
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await expect(nav.getByRole("link", { name: "Projects" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Reports" })).toBeVisible();
+  await expect(nav.getByRole("link", { name: "Usage" })).toHaveCount(0);
+  await expect(page.getByText("1 of 2 interviews left today")).toBeVisible();
+
+  await page.getByRole("button", { name: "Account menu" }).click();
+  await expect(page.getByRole("link", { name: "Profile" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/shell-menu.png` });
+});
+
+test("the shell and Home follow a saved theme", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("theme", "light"));
+  await fakeBackends(page);
+  await page.goto("/");
+
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.screenshot({ path: `${SHOTS}/home-light.png`, fullPage: true });
+});

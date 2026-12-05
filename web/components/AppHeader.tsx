@@ -9,11 +9,8 @@ import { type Usage, interviewsLeft } from "../lib/quota";
 import { getSupabase } from "../lib/supabase";
 import { Logo } from "./Logo";
 
-const LINKS = [
-  { href: "/projects", label: "Projects" },
-  { href: "/interviews", label: "Interviews" },
-  { href: "/reports", label: "Reports" },
-];
+// Interviews, Reports and Profile are left out until those pages are on show.
+const LINKS = [{ href: "/projects", label: "Projects" }];
 
 /** The top bar of every signed-in page: nav, interviews left today, and the account menu. */
 export function AppHeader() {
@@ -99,12 +96,6 @@ export function AppHeader() {
               {email && (
                 <p className="truncate px-3 py-2 text-sm text-muted">{email}</p>
               )}
-              <Link
-                href="/profile"
-                className="flex min-h-11 items-center rounded-control px-3 hover:bg-surface-2"
-              >
-                Profile
-              </Link>
               <button
                 type="button"
                 onClick={() => void getSupabase().auth.signOut()}

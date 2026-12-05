@@ -7,7 +7,7 @@ import { api } from "../lib/api";
 import { ApiError } from "../lib/apiClient";
 import type { SessionSummary } from "../lib/sessions";
 import { SessionList } from "./SessionList";
-import { EmptyState, ErrorCard, Skeleton } from "./States";
+import { EmptyState, ErrorCard, PageBody, Skeleton } from "./States";
 import { TopBar } from "./TopBar";
 
 /** /interviews (every session) and /reports (completed ones). */
@@ -63,9 +63,9 @@ export function SessionsPage({ completedOnly }: { completedOnly: boolean }) {
     );
   else
     body = (
-      <div className="p-5">
+      <PageBody>
         <SessionList sessions={shown} />
-      </div>
+      </PageBody>
     );
 
   return (

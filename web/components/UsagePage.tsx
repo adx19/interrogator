@@ -6,7 +6,7 @@ import { api } from "../lib/api";
 import { ApiError, formatIst } from "../lib/apiClient";
 import type { SessionSummary } from "../lib/sessions";
 import { SessionList } from "./SessionList";
-import { EmptyState, ErrorCard, Skeleton } from "./States";
+import { EmptyState, ErrorCard, PageBody, Skeleton } from "./States";
 import { TopBar } from "./TopBar";
 
 type Usage = {
@@ -89,7 +89,7 @@ export function UsagePage() {
   return (
     <>
       <TopBar title="Usage" />
-      <div className="flex max-w-4xl flex-col gap-6 p-5">
+      <PageBody>
         <div className="grid gap-3 md:grid-cols-3">
           <div className="card flex flex-col gap-3 p-4">
             <p className="font-semibold">
@@ -135,7 +135,7 @@ export function UsagePage() {
             />
           )}
         </section>
-      </div>
+      </PageBody>
     </>
   );
 }

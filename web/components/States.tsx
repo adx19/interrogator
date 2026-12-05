@@ -1,6 +1,13 @@
-// Shared page states: empty, loading skeleton, error card.
+// Shared page parts: the page container, and the empty, loading and error states.
 
 import type { ReactNode } from "react";
+
+/** The one container every page body sits in, so it lines up with the title bar above it. */
+export const PAGE = "mx-auto w-full max-w-[1120px] px-5 md:px-10";
+
+export function PageBody({ children }: { children: ReactNode }) {
+  return <div className={`${PAGE} flex flex-col gap-5 pb-10`}>{children}</div>;
+}
 
 export function EmptyState({
   title,
@@ -22,7 +29,11 @@ export function EmptyState({
 
 export function Skeleton({ rows = 4 }: { rows?: number }) {
   return (
-    <div role="status" aria-label="Loading" className="flex flex-col gap-2 p-4">
+    <div
+      role="status"
+      aria-label="Loading"
+      className={`${PAGE} flex flex-col gap-2`}
+    >
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="h-11 animate-pulse rounded-control bg-raised" />
       ))}
@@ -33,14 +44,17 @@ export function Skeleton({ rows = 4 }: { rows?: number }) {
 export function ErrorCard({
   message,
   onRetry,
+  inline = false,
 }: {
   message: string;
   onRetry?: () => void;
+  /** Already inside a page container: no container of its own. */
+  inline?: boolean;
 }) {
-  return (
+  const card = (
     <div
       role="alert"
-      className="m-4 flex flex-wrap items-center gap-3 rounded-card border border-failed/60 bg-surface p-4"
+      className="flex flex-wrap items-center gap-3 rounded-card border border-failed/60 bg-surface p-4"
     >
       <p className="flex-1">{message}</p>
       {onRetry && (
@@ -50,4 +64,5 @@ export function ErrorCard({
       )}
     </div>
   );
+  return inline ? card : <div className={PAGE}>{card}</div>;
 }

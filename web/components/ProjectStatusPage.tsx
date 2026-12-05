@@ -13,7 +13,7 @@ import {
   pipeline,
 } from "../lib/pipeline";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { ErrorCard, Skeleton } from "./States";
+import { ErrorCard, PageBody, Skeleton } from "./States";
 import { type IconStatus, StatusIcon } from "./StatusIcon";
 import { TopBar } from "./TopBar";
 
@@ -121,7 +121,7 @@ export function ProjectStatusPage() {
           Delete project
         </button>
       </TopBar>
-      <div className="flex max-w-3xl flex-col gap-5 p-5">
+      <PageBody>
         <p className="text-sm text-muted">
           <span className="font-mono text-text">
             {project.source_type === "github"
@@ -149,7 +149,7 @@ export function ProjectStatusPage() {
             </p>
           </div>
         )}
-        {deleteError && <ErrorCard message={deleteError} />}
+        {deleteError && <ErrorCard message={deleteError} inline />}
 
         <ol
           className="card divide-y divide-border"
@@ -202,7 +202,7 @@ export function ProjectStatusPage() {
             </Link>
           </div>
         )}
-      </div>
+      </PageBody>
       <ConfirmDialog
         open={confirming}
         title="Delete this project?"

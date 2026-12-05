@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useState } from "react";
 
 const MAX = 4000;
 
@@ -14,38 +14,49 @@ export function AnswerBox({
 }) {
   const [text, setText] = useState("");
 
-  function submit(event: FormEvent) {
-    event.preventDefault();
+  function send() {
     if (!text.trim() || busy) return;
     onSubmit(text);
   }
 
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    send();
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      send();
+    }
+  }
+
   return (
-    <form onSubmit={submit} className="card flex flex-col gap-3 p-4">
-      <div className="flex items-baseline justify-between gap-2">
-        <label htmlFor="answer" className="text-sm font-semibold">
-          Your answer
-        </label>
-        <span className="font-mono text-xs text-muted" aria-live="polite">
-          {text.length} / {MAX.toLocaleString("en-US")}
-        </span>
-      </div>
+    <form onSubmit={submit} className="flex flex-col gap-2.5">
+      <label htmlFor="answer" className="text-sm text-muted">
+        Your answer
+      </label>
       <textarea
         id="answer"
-        rows={6}
+        rows={9}
         maxLength={MAX}
         value={text}
         onChange={(event) => setText(event.target.value)}
-        className="input min-h-36 resize-y py-2"
+        onKeyDown={onKeyDown}
+        className="w-full resize-y rounded-card border border-border bg-surface p-4 text-[17px] leading-relaxed text-text focus-visible:border-accent"
       />
-      <div className="flex flex-wrap items-center gap-3">
-        <p className="flex-1 text-sm text-muted">
+      <div className="flex flex-wrap items-center gap-3.5">
+        <span className="text-[13px] text-muted" aria-live="polite">
+          {text.length} / {MAX.toLocaleString("en-US")}
+        </span>
+        <span className="text-[13px] text-muted">Ctrl + Enter to submit</span>
+        <span className="text-[13px] text-muted">
           Scores are shown in the report at the end, not during the interview.
-        </p>
+        </span>
         <button
           type="submit"
           disabled={!text.trim() || busy}
-          className="btn-primary"
+          className="btn-primary ml-auto min-h-12 px-6 text-base"
         >
           Submit answer
         </button>

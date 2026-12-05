@@ -7,7 +7,6 @@ import { api } from "../lib/api";
 import { ApiError } from "../lib/apiClient";
 import {
   type AnswerResult,
-  MAX_FOLLOW_UPS,
   MAX_QUESTIONS,
   type Question,
   type Report,
@@ -19,7 +18,7 @@ import { AnswerBox } from "./AnswerBox";
 import { CodeEditor } from "./CodeEditor";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ErrorCard, Skeleton } from "./States";
-import { type IconStatus, StatusIcon } from "./StatusIcon";
+import { StatusIcon } from "./StatusIcon";
 
 type Turn = {
   key: string;
@@ -31,12 +30,6 @@ type Turn = {
 
 const ACK = "Answer recorded.";
 const STEP_MS = 2500;
-const TOPIC_ICON: Record<string, IconStatus> = {
-  done: "ready",
-  current: "progress",
-  waiting: "waiting",
-};
-
 const message = (caught: unknown) =>
   caught instanceof ApiError
     ? caught.message
@@ -44,10 +37,10 @@ const message = (caught: unknown) =>
 
 function meta(question: Pick<Question, "position" | "kind" | "topic">): string {
   if (question.kind === "bugfix")
-    return `Question ${question.position} of ${MAX_QUESTIONS} · Bug fixing`;
+    return `Question ${question.position} of ${MAX_QUESTIONS} · Bug fix`;
   const about =
     question.kind === "follow_up" ? "Follow-up" : topicLabel(question.topic);
-  return `Interviewer · Question ${question.position} of ${MAX_QUESTIONS} · ${about}`;
+  return `Question ${question.position} of ${MAX_QUESTIONS} · ${about}`;
 }
 
 function elapsed(since: string, now: number): string {
@@ -68,6 +61,7 @@ export function InterviewPage() {
   const [step, setStep] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [earlier, setEarlier] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
   const toReport = useCallback(
@@ -244,141 +238,158 @@ export function InterviewPage() {
     </div>
   );
 
+  const position = question?.position ?? turns.length + 1;
+  const bugfix = question?.kind === "bugfix";
+
   return (
-    <div className="flex min-h-dvh flex-col">
-      <header className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-3">
-        <h1 className="min-w-0 truncate text-lg font-semibold">
-          {session.project_name}
-        </h1>
-        <span className="tag">{roleLevel(session.role, session.level)}</span>
+    <div
+      data-room
+      className="theme-dark flex min-h-dvh flex-col bg-focus text-text"
+    >
+      <header className="flex flex-wrap items-center gap-4 px-5 py-4 md:px-8">
+        <span className="min-w-0 truncate text-sm text-muted">
+          {session.project_name} · {roleLevel(session.role, session.level)}
+        </span>
+        {bugfix ? (
+          <span className="mx-auto text-sm font-medium">{meta(question)}</span>
+        ) : (
+          <div
+            role="group"
+            aria-label={`Progress: question ${position} of ${MAX_QUESTIONS}`}
+            className="mx-auto flex gap-1.5"
+          >
+            {Array.from({ length: MAX_QUESTIONS }, (_, index) => (
+              <span
+                key={index}
+                className={`h-1 w-7 rounded-sm ${
+                  index < position - 1
+                    ? "bg-accent"
+                    : index === position - 1
+                      ? "bg-text"
+                      : "bg-border"
+                }`}
+              />
+            ))}
+          </div>
+        )}
         <span
           className="font-mono text-sm text-muted"
           aria-label="Time elapsed"
         >
           {elapsed(session.created_at, now)}
         </span>
+        {!bugfix && (
+          <button
+            type="button"
+            aria-expanded={earlier}
+            onClick={() => setEarlier((open) => !open)}
+            className="btn-secondary min-h-10"
+          >
+            Earlier answers
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setLeaving(true)}
-          className="btn-danger ml-auto"
+          className="btn-danger min-h-10"
         >
           Leave session
         </button>
       </header>
 
-      {question?.kind === "bugfix" ? (
-        <div className="grid flex-1 gap-5 p-5 lg:grid-cols-[minmax(0,22rem)_1fr]">
-          <div className="flex flex-col gap-4">
-            <p className="text-sm text-muted">{meta(question)}</p>
-            <h2 className="text-lg font-semibold">Fix the bug</h2>
-            <div className="card flex flex-col gap-1 p-4">
-              <p className="text-sm font-semibold text-band-mid">Symptom</p>
-              <p>{question.symptom}</p>
-            </div>
-            <p className="text-muted">
-              Find the cause and fix it in the editor. Your fix is read and
-              judged, not run. Change as little as you need to.
-            </p>
-            {waiting}
-            {failure}
+      {bugfix ? (
+        <>
+          <h1 className="sr-only">Fix the bug</h1>
+          <div className="mx-5 mt-2 flex flex-wrap items-center gap-3.5 rounded-control border border-waitlist/40 bg-waitlist/10 px-5 py-4 md:mx-8">
+            <span className="font-heading text-sm font-semibold text-waitlist">
+              Symptom
+            </span>
+            <span className="text-base">{question.symptom}</span>
+            <span className="ml-auto text-sm text-muted">
+              Fix the bug in the code below. It is read and judged, not run.
+            </span>
           </div>
-          <CodeEditor
-            filePath={question.file_path ?? ""}
-            initial={question.buggy_code ?? ""}
-            busy={busy}
-            onSubmit={(code) => void submit(code)}
-          />
-        </div>
-      ) : (
-        <div className="grid flex-1 gap-5 p-5 lg:grid-cols-[1fr_18rem]">
-          <section
-            aria-label="Conversation"
-            className="flex min-w-0 flex-col gap-4"
-          >
-            {turns.map((turn) => (
-              <div key={turn.key} className="flex flex-col gap-3">
-                <article className="card flex flex-col gap-1 p-4">
-                  <p className="text-sm text-muted">{turn.meta}</p>
-                  <p>{turn.question}</p>
-                </article>
-                <p className="ml-auto max-w-[85%] whitespace-pre-wrap rounded-card border border-accent/40 bg-accent/15 px-4 py-3">
-                  {turn.answer}
-                </p>
-                <p className="text-sm text-muted">{turn.ack}</p>
-              </div>
-            ))}
-            {question && !busy && (
-              <article
-                className="card flex flex-col gap-1 p-4"
-                aria-label="Current question"
-              >
-                <p className="text-sm text-muted">{meta(question)}</p>
-                <p>{question.text}</p>
-              </article>
-            )}
+          <div className="flex flex-1 flex-col gap-4 px-5 pt-4 pb-6 md:px-8">
             {waiting}
             {failure}
-            {question && !busy && (
-              <AnswerBox
-                key={question.id}
-                busy={busy}
-                onSubmit={(t) => void submit(t)}
-              />
-            )}
-          </section>
-
-          <aside className="flex flex-col gap-5">
-            <section
-              aria-labelledby="topics"
-              className="card flex flex-col gap-2 p-4"
-            >
-              <h2 id="topics" className="text-sm font-semibold">
-                Topics
-              </h2>
-              <ul className="flex flex-col gap-2">
-                {session.topics.map((topic) => (
-                  <li
-                    key={topic.id}
-                    className="flex items-center gap-2 text-sm"
-                  >
-                    <StatusIcon status={TOPIC_ICON[topic.state]} />
-                    <span
-                      className={topic.state === "waiting" ? "text-muted" : ""}
-                    >
-                      {topicLabel(topic.id)}
-                      {topic.state === "current" && question?.follow_up
-                        ? ` · Follow-up ${question.follow_up} of ${MAX_FOLLOW_UPS}`
-                        : ""}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </section>
-            {question?.cited && question.cited.length > 0 && (
-              <section
-                aria-labelledby="about"
-                className="card flex flex-col gap-2 p-4"
-              >
-                <h2 id="about" className="text-sm font-semibold">
-                  This question is about
-                </h2>
-                <ul className="flex flex-col gap-1 font-mono text-xs">
+            <CodeEditor
+              filePath={question.file_path ?? ""}
+              initial={question.buggy_code ?? ""}
+              busy={busy}
+              onSubmit={(code) => void submit(code)}
+            />
+          </div>
+        </>
+      ) : (
+        <main className="mx-auto flex w-full max-w-[860px] flex-1 flex-col gap-7 px-5 pt-12 pb-10 md:px-8">
+          {question && !busy && (
+            <div className="flex flex-col gap-4">
+              <p className="text-sm font-medium text-accent">
+                {meta(question)}
+              </p>
+              <h1 className="font-heading text-[32px] leading-[1.35] font-medium">
+                {question.text}
+              </h1>
+              {question.cited && question.cited.length > 0 && (
+                <ul className="flex flex-wrap gap-2">
                   {question.cited.map((c) => (
                     <li
                       key={`${c.file_path}:${c.start_line}`}
-                      className="break-all"
+                      className="rounded-control border border-border px-2.5 py-1.5 font-mono text-[13px] break-all text-muted"
                     >
                       {c.file_path}:{c.start_line}-{c.end_line}
                     </li>
                   ))}
                 </ul>
-              </section>
-            )}
-            <p className="text-sm text-muted">
-              One sitting: 30 minutes without activity ends the session.
-            </p>
-          </aside>
-        </div>
+              )}
+            </div>
+          )}
+          {waiting}
+          {failure}
+          {question && !busy && (
+            <AnswerBox
+              key={question.id}
+              busy={busy}
+              onSubmit={(t) => void submit(t)}
+            />
+          )}
+          <p className="mt-auto text-center text-[13px] text-muted">
+            One sitting: 30 minutes without activity ends the session.
+          </p>
+        </main>
+      )}
+
+      {earlier && (
+        <aside
+          aria-label="Earlier answers"
+          className="fixed top-0 right-0 z-10 flex h-dvh w-[min(420px,100vw)] flex-col gap-4 overflow-y-auto border-l border-border bg-surface p-5"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="font-heading text-lg font-semibold">
+              Earlier answers
+            </h2>
+            <button
+              type="button"
+              aria-label="Close earlier answers"
+              onClick={() => setEarlier(false)}
+              className="btn-icon"
+            >
+              ×
+            </button>
+          </div>
+          {turns.length === 0 && (
+            <p className="text-sm text-muted">Nothing answered yet.</p>
+          )}
+          {turns.map((turn) => (
+            <article key={turn.key} className="flex flex-col gap-2">
+              <p className="text-[13px] text-muted">{turn.meta}</p>
+              <p className="font-medium">{turn.question}</p>
+              <p className="rounded-control bg-surface-2 px-3 py-2 text-sm whitespace-pre-wrap">
+                {turn.answer}
+              </p>
+            </article>
+          ))}
+        </aside>
       )}
 
       <ConfirmDialog

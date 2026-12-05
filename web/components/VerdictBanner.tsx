@@ -1,50 +1,40 @@
+import type { ReactNode } from "react";
+
 import { VERDICT_COLOUR, VERDICT_LABEL, type Verdict } from "../lib/sessions";
 
-const ORDER: Verdict[] = ["fail", "waitlist", "pass"];
-
-/** The predicted outcome first in the report: colour by verdict, pills with the current one filled. */
+/** The predicted outcome, first in the report: the verdict word large, the reason, and an optional side element. */
 export function VerdictBanner({
   verdict,
   reason,
+  aside,
 }: {
   verdict: Verdict;
   reason: string;
+  aside?: ReactNode;
 }) {
   return (
     <section
       aria-labelledby="verdict-title"
       data-verdict={verdict}
-      style={{ ["--verdict" as string]: VERDICT_COLOUR[verdict] }}
-      className="verdict flex flex-col gap-3 rounded-card border p-5"
+      className="card flex flex-wrap items-center gap-8 rounded-[14px] p-8"
     >
-      <p id="verdict-title" className="text-sm text-muted">
-        Predicted outcome
-      </p>
-      <div className="flex flex-wrap items-center gap-4">
+      <div className="flex flex-1 basis-[420px] flex-col gap-3">
+        <p id="verdict-title" className="text-sm text-muted">
+          Predicted outcome
+        </p>
         <h2
-          className="flex-1 text-xl font-semibold"
-          style={{ color: "var(--verdict)" }}
+          className="font-heading text-[56px] leading-none font-bold tracking-tight"
+          style={{ color: VERDICT_COLOUR[verdict] }}
         >
           {VERDICT_LABEL[verdict]}
         </h2>
-        <div className="flex gap-2" aria-label="Possible outcomes">
-          {ORDER.map((item) => (
-            <span
-              key={item}
-              aria-current={item === verdict ? "true" : undefined}
-              className="pill"
-              style={{ ["--pill" as string]: VERDICT_COLOUR[item] }}
-            >
-              {VERDICT_LABEL[item]}
-            </span>
-          ))}
-        </div>
+        <p className="text-lg leading-relaxed">{reason}</p>
+        <p className="text-[15px] leading-relaxed text-muted">
+          This is a prediction from one practice session, not a real hiring
+          result.
+        </p>
       </div>
-      <p>{reason}</p>
-      <p className="text-sm text-muted">
-        This is a prediction from one practice session, not a real hiring
-        result.
-      </p>
+      {aside}
     </section>
   );
 }

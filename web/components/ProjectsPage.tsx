@@ -103,7 +103,7 @@ export function ProjectsPage() {
     );
   else
     body = (
-      <div className="flex flex-col gap-6 p-5">
+      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-5 pb-10 md:px-10">
         {GROUPS.filter((group) => group.filters.includes(filter)).map(
           (group) => {
             const rows = projects.filter(group.match);
@@ -120,33 +120,40 @@ export function ProjectsPage() {
                   {group.title}{" "}
                   <span className="font-normal">{rows.length}</span>
                 </h2>
-                <ul className="card divide-y divide-border">
+                <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {rows.map((project) => (
                     <li key={project.id}>
                       <button
                         type="button"
                         onClick={() => setSelected(project.id)}
                         aria-pressed={selected === project.id}
-                        className="flex min-h-12 w-full flex-wrap items-center gap-3 px-4 py-2 text-left hover:bg-raised aria-pressed:bg-raised"
+                        className="card flex h-full w-full flex-col gap-2.5 p-5 text-left hover:border-muted aria-pressed:border-accent"
                       >
-                        <StatusIcon status={projectIcon(project.status)} />
-                        <span className="min-w-0 flex-1 truncate font-medium">
-                          {project.name}
-                        </span>
-                        <span className="tag">{sourceLabel(project)}</span>
-                        {typeof project.last_score === "number" && (
-                          <span
-                            className="tag"
-                            style={{
-                              color: bandColour(project.last_score),
-                              borderColor: "currentColor",
-                            }}
-                          >
-                            {Math.round(project.last_score)}%
+                        <span className="flex items-center gap-2.5">
+                          <StatusIcon status={projectIcon(project.status)} />
+                          <span className="min-w-0 flex-1 truncate font-heading text-lg font-semibold">
+                            {project.name}
                           </span>
-                        )}
-                        <span className="w-14 text-right text-sm text-muted">
-                          {shortDate(project.created_at)}
+                        </span>
+                        <span className="text-sm text-muted">
+                          {sourceLabel(project)}
+                          {project.chunks
+                            ? ` · ${project.chunks} code sections`
+                            : ""}
+                        </span>
+                        <span className="mt-auto flex items-center justify-between gap-2 text-sm">
+                          {typeof project.last_score === "number" ? (
+                            <span
+                              style={{ color: bandColour(project.last_score) }}
+                            >
+                              Last: {Math.round(project.last_score)}%
+                            </span>
+                          ) : (
+                            <span />
+                          )}
+                          <span className="text-muted">
+                            {shortDate(project.created_at)}
+                          </span>
                         </span>
                       </button>
                     </li>

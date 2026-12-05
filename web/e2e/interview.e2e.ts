@@ -103,11 +103,8 @@ test("interview: chat, panel, keyboard to Submit answer, and the leave warning",
   await fakeBackends(page);
   await page.goto("/interviews/s-active");
 
-  await expect(
-    page.getByText("Interviewer · Question 2 of 8 · Caching"),
-  ).toBeVisible();
+  await expect(page.getByText("Question 2 of 8 · Caching")).toBeVisible();
   await expect(page.getByText("app/cache.py:12-40")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Topics" })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/interview.png`, fullPage: true });
 
   const warns = await page.evaluate(() => {
@@ -123,6 +120,24 @@ test("interview: chat, panel, keyboard to Submit answer, and the leave warning",
   await expect(
     page.getByRole("button", { name: "Submit answer" }),
   ).toBeEnabled();
+});
+
+test("interview: Ctrl+Enter submits the answer", async ({ page }) => {
+  await fakeBackends(page);
+  await page.goto("/interviews/s-active");
+  await page
+    .getByLabel("Your answer")
+    .fill("It checks the timestamp against the TTL.");
+
+  const sent = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      request.url().endsWith("/sessions/s-active/answers"),
+  );
+  await page.keyboard.press("Control+Enter");
+  expect((await sent).postDataJSON()).toMatchObject({
+    text: "It checks the timestamp against the TTL.",
+  });
 });
 
 test("interview: leaving asks for confirmation", async ({ page }) => {
@@ -159,7 +174,7 @@ test("bug fix: symptom, editor and keyboard to Submit fix", async ({
   await fakeBackends(page);
   await page.goto("/interviews/s-bugfix");
 
-  await expect(page.getByText("Question 8 of 8 · Bug fixing")).toBeVisible();
+  await expect(page.getByText("Question 8 of 8 · Bug fix")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Fix the bug" }),
   ).toBeVisible();

@@ -48,25 +48,19 @@ test("interviewsLeft never goes below zero", () => {
   expect(interviewsLeft({ sessions_today: 5, sessions_limit: 2 })).toBe(0);
 });
 
-test("the top nav links Projects, Interviews and Reports, and hides Usage", () => {
+test("the top nav links only Projects until the other pages are on show", () => {
   render(<AppHeader />);
   const nav = screen.getByRole("navigation", { name: "Main" });
   const names = Array.from(nav.querySelectorAll("a")).map((a) => a.textContent);
-  expect(names).toContain("Projects");
-  expect(names).toContain("Interviews");
-  expect(names).toContain("Reports");
-  expect(names).not.toContain("Usage");
+  expect(names).toEqual(["Projects"]);
 });
 
 test("the current page is marked", () => {
-  pathname = "/reports/abc";
+  pathname = "/projects/abc";
   render(<AppHeader />);
   expect(
-    screen.getByRole("link", { name: "Reports" }).getAttribute("aria-current"),
-  ).toBe("page");
-  expect(
     screen.getByRole("link", { name: "Projects" }).getAttribute("aria-current"),
-  ).toBeNull();
+  ).toBe("page");
 });
 
 test("shows how many interviews are left today", async () => {
@@ -86,17 +80,15 @@ test("no counter when the usage call fails", async () => {
   await waitFor(() => expect(screen.queryByText(/left today/)).toBeNull());
 });
 
-test("the avatar menu holds Profile and Sign out", async () => {
+test("the avatar menu holds only Sign out until Profile exists", async () => {
   render(<AppHeader />);
   const button = await screen.findByRole("button", { name: "Account menu" });
   expect(button.textContent).toBe("D");
-  expect(screen.queryByRole("link", { name: "Profile" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
 
   fireEvent.click(button);
   expect(button.getAttribute("aria-expanded")).toBe("true");
-  expect(
-    screen.getByRole("link", { name: "Profile" }).getAttribute("href"),
-  ).toBe("/profile");
+  expect(screen.queryByRole("link", { name: "Profile" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
   expect(signOut).toHaveBeenCalledOnce();
 });
@@ -106,5 +98,20 @@ test("Escape closes the menu", async () => {
   const button = await screen.findByRole("button", { name: "Account menu" });
   fireEvent.click(button);
   fireEvent.keyDown(document, { key: "Escape" });
-  expect(screen.queryByRole("link", { name: "Profile" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+});
+
+test("a running interview is a focus room with no top bar", () => {
+  pathname = "/interviews/s-active";
+  const { container } = render(<AppHeader />);
+  expect(container.firstChild).toBeNull();
+});
+
+test("the start page and the report keep the top bar", () => {
+  for (const path of ["/interviews/new", "/interviews/s-active/report"]) {
+    cleanup();
+    pathname = path;
+    render(<AppHeader />);
+    expect(screen.getByRole("navigation", { name: "Main" })).toBeTruthy();
+  }
 });

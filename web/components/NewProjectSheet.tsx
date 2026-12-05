@@ -144,7 +144,7 @@ export function NewProjectSheet({
       aria-labelledby={`${ids}-title`}
       className="sheet"
     >
-      <form onSubmit={submit} className="flex h-full flex-col">
+      <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
         <header className="flex items-center justify-between border-b border-border px-5 py-4">
           <h2 id={`${ids}-title`} className="text-md font-semibold">
             New project

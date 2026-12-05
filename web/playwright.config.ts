@@ -10,6 +10,8 @@ export default defineConfig({
   outputDir: "test-results/e2e",
   reporter: "list",
   timeout: 60_000,
+  // `next dev` compiles each route on first visit; many workers at once starve it and time out.
+  workers: 2,
   use: { baseURL: `http://127.0.0.1:${PORT}` },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
   webServer: {

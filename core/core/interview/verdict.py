@@ -2,6 +2,7 @@
 
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from core.interview import config
 from core.judge import DIMENSIONS
@@ -87,3 +88,54 @@ def decide(
         f" above{bug}. Falling below {config.PASS_TOPIC}% in"
         f" {_topics(topics, _lowest(topics))} would change the result."
     )
+
+
+@dataclass(frozen=True)
+class Gap:
+    """One score that is below the line a Pass needs."""
+
+    kind: str  # "overall", "topic" or "bugfix"
+    label: str
+    have: float
+    need: int
+
+
+def pass_gaps(
+    overall: float, topics: dict[str, float], bugfix: float | None
+) -> list[Gap]:
+    """Every score below its Pass line: overall first, then topics weakest first, then the
+    bug fix. Empty exactly when decide() says Pass, because each Pass line is above its
+    Fail line."""
+    gaps: list[Gap] = []
+    if overall < config.PASS_OVERALL:
+        gaps.append(Gap("overall", "your overall score", overall, config.PASS_OVERALL))
+    for topic in sorted(topics, key=lambda t: topics[t]):
+        if topics[topic] < config.PASS_TOPIC:
+            gaps.append(
+                Gap(
+                    "topic", _LABELS.get(topic, topic), topics[topic], config.PASS_TOPIC
+                )
+            )
+    if bugfix is not None and bugfix < config.PASS_BUGFIX:
+        gaps.append(Gap("bugfix", "the bug fix", bugfix, config.PASS_BUGFIX))
+    return gaps
+
+
+def pass_line(
+    overall: float, topics: dict[str, float], bugfix: float | None
+) -> str | None:
+    """What to raise to reach Pass, worked out from the same rules as decide(); None when
+    there is nothing to raise. No model is involved."""
+    parts = [
+        f"raise {g.label} to {g.need}% or higher (now {_pct(g.have)})"
+        for g in pass_gaps(overall, topics, bugfix)
+    ]
+    if not parts:
+        return None
+    if len(parts) == 1:
+        joined = parts[0]
+    elif len(parts) == 2:
+        joined = f"{parts[0]} and {parts[1]}"
+    else:
+        joined = ", ".join(parts[:-1]) + f", and {parts[-1]}"
+    return f"To move to Pass: {joined}."

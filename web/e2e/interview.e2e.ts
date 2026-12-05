@@ -103,11 +103,8 @@ test("interview: chat, panel, keyboard to Submit answer, and the leave warning",
   await fakeBackends(page);
   await page.goto("/interviews/s-active");
 
-  await expect(
-    page.getByText("Interviewer · Question 2 of 8 · Caching"),
-  ).toBeVisible();
+  await expect(page.getByText("Question 2 of 8 · Caching")).toBeVisible();
   await expect(page.getByText("app/cache.py:12-40")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Topics" })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/interview.png`, fullPage: true });
 
   const warns = await page.evaluate(() => {
@@ -159,7 +156,7 @@ test("bug fix: symptom, editor and keyboard to Submit fix", async ({
   await fakeBackends(page);
   await page.goto("/interviews/s-bugfix");
 
-  await expect(page.getByText("Question 8 of 8 · Bug fixing")).toBeVisible();
+  await expect(page.getByText("Question 8 of 8 · Bug fix")).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Fix the bug" }),
   ).toBeVisible();

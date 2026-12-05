@@ -46,6 +46,9 @@ export function AppHeader() {
     };
   }, [open]);
 
+  // A running interview is a focus room: no top bar (the start page and report keep it).
+  if (/^\/interviews\/(?!new$)[^/]+$/.test(pathname)) return null;
+
   return (
     <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-border bg-surface px-4 py-2 md:px-8">
       <Link href="/projects" className="flex min-h-11 items-center gap-2.5">

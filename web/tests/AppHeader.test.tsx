@@ -100,3 +100,18 @@ test("Escape closes the menu", async () => {
   fireEvent.keyDown(document, { key: "Escape" });
   expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
 });
+
+test("a running interview is a focus room with no top bar", () => {
+  pathname = "/interviews/s-active";
+  const { container } = render(<AppHeader />);
+  expect(container.firstChild).toBeNull();
+});
+
+test("the start page and the report keep the top bar", () => {
+  for (const path of ["/interviews/new", "/interviews/s-active/report"]) {
+    cleanup();
+    pathname = path;
+    render(<AppHeader />);
+    expect(screen.getByRole("navigation", { name: "Main" })).toBeTruthy();
+  }
+});

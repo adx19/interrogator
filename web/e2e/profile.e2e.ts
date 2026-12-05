@@ -20,9 +20,7 @@ test("the account menu leads to Profile", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("Profile shows the stats, the projects and the disabled deletes", async ({
-  page,
-}) => {
+test("Profile shows the stats and the projects", async ({ page }) => {
   await page.goto("/profile");
 
   await expect(
@@ -32,13 +30,46 @@ test("Profile shows the stats, the projects and the disabled deletes", async ({
     page.getByRole("group", { name: "Latest verdict" }).getByText("Waitlist"),
   ).toBeVisible();
   await expect(page.getByText("298 code chunks · 3 interviews")).toBeVisible();
-  for (const button of await page
-    .getByRole("button", { name: "Delete project" })
-    .all())
-    await expect(button).toBeDisabled();
-  await expect(
-    page.getByRole("button", { name: /Delete account/ }),
-  ).toBeDisabled();
+});
+
+test("deleting a project from Profile asks first and then removes it", async ({
+  page,
+}) => {
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "Delete project" }).first().click();
+
+  const dialog = page.getByRole("dialog", { name: "Delete this project?" });
+  await expect(dialog).toBeVisible();
+  await page.screenshot({ path: `${SHOTS}/profile-delete-project.png` });
+  const sent = page.waitForRequest(
+    (r) => r.method() === "DELETE" && /\/projects\//.test(r.url()),
+  );
+  await dialog.getByRole("button", { name: "Delete", exact: true }).click();
+
+  expect((await sent).url()).toMatch(/\/projects\/p-ready$/);
+  await expect(page.getByText("shop-api")).toHaveCount(0);
+});
+
+test("deleting the account needs the email, then asks the API and signs out", async ({
+  page,
+}) => {
+  await page.goto("/profile");
+  await page.getByRole("button", { name: /Delete account/ }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Delete your account?" });
+  const confirm = dialog.getByRole("button", { name: "Delete account" });
+  await expect(confirm).toBeDisabled();
+  await dialog
+    .getByLabel(/Type dev@example.com to confirm/)
+    .fill("dev@example.com");
+  await page.screenshot({ path: `${SHOTS}/profile-delete-account.png` });
+  const sent = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/me/deletion-request"),
+  );
+  await confirm.click();
+
+  await sent;
+  await expect(page).toHaveURL(/\/signin$/);
 });
 
 for (const theme of ["light", "dark"] as const) {

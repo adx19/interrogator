@@ -83,6 +83,17 @@ def update_preferences(body: PreferencesPatch, db: DB) -> dict[str, Any]:
     return {"theme": row[0], "default_role": row[1], "default_level": row[2]}
 
 
+@router.post("/me/deletion-request", status_code=202)
+def request_account_deletion(db: DB) -> dict[str, bool]:
+    """Records that the caller wants their account deleted. The worker, which holds the
+    service key, deletes the data and the sign-in user. A second request while one is
+    waiting changes nothing."""
+    with db.transaction() as conn:
+        row = conn.execute("select app.request_account_deletion()").fetchone()
+    assert row is not None
+    return {"requested": bool(row[0])}
+
+
 @router.get("/me/stats")
 def get_stats(db: DB) -> dict[str, Any]:
     with db.transaction() as conn:

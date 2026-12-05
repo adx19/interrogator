@@ -14,6 +14,7 @@ import psycopg
 from core.queue import Job, PermanentError, claim, complete, describe, fail, reclaim
 from psycopg.rows import TupleRow
 
+from worker.deletion import delete_account, delete_upload
 from worker.ingest import ingest
 
 IDLE_SECONDS = 3
@@ -21,7 +22,11 @@ IDLE_SECONDS = 3
 Handler = Callable[[Job], None]
 
 # Kind of job -> function that does it.
-HANDLERS: dict[str, Handler] = {"ingest": ingest}
+HANDLERS: dict[str, Handler] = {
+    "ingest": ingest,
+    "delete_upload": delete_upload,
+    "delete_account": delete_account,
+}
 
 
 def run_once(

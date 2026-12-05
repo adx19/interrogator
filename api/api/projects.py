@@ -142,10 +142,10 @@ def get_project(
 def delete_project(
     project_id: uuid.UUID, db: Annotated[UserDB, Depends(user_session)]
 ) -> Response:
+    # The function checks the owner, removes the project and its jobs, and queues the
+    # removal of a zip upload for the worker. false: no such project (or not theirs).
     with db.transaction() as conn:
-        row = conn.execute(
-            "delete from app.projects where id = %s returning id", (project_id,)
-        ).fetchone()
-    if row is None:
+        row = conn.execute("select app.delete_project(%s)", (project_id,)).fetchone()
+    if row is None or not row[0]:
         raise not_found()
     return Response(status_code=204)

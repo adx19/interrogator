@@ -181,3 +181,74 @@ def test_a_payload_that_is_not_a_user_id_is_refused(
 def test_the_worker_knows_both_jobs() -> None:
     assert HANDLERS["delete_upload"] is delete_upload
     assert HANDLERS["delete_account"] is delete_account
+
+
+# Supabase Storage answers "no such object" with HTTP 400 and this body, not with 404.
+MISSING = (
+    400,
+    b'{"statusCode":"404","error":"not_found","message":"Object not found"}',
+)
+
+
+@pytest.mark.usefixtures("env")
+def test_storage_saying_the_object_does_not_exist_counts_as_done(
+    web: Callable[[dict[str, Route]], FakeWeb],
+) -> None:
+    web({f"DELETE {object_url('u/p.zip')}": MISSING})
+
+    delete_upload(Job(1, "delete_upload", {"storage_path": "u/p.zip"}, 1, 3))
+
+
+@pytest.mark.usefixtures("env")
+@pytest.mark.parametrize(
+    "answer",
+    [
+        (400, b'{"statusCode":"400","error":"Bad Request","message":"Invalid key"}'),
+        (400, b"not json"),
+        (400, b""),
+        (403, b'{"statusCode":"404","error":"not_found"}'),
+    ],
+)
+def test_other_storage_errors_still_fail_the_job(
+    web: Callable[[dict[str, Route]], FakeWeb], answer: tuple[int, bytes]
+) -> None:
+    web({f"DELETE {object_url('u/p.zip')}": answer})
+
+    with pytest.raises(IngestError):
+        delete_upload(Job(1, "delete_upload", {"storage_path": "u/p.zip"}, 1, 3))
+
+
+@pytest.mark.usefixtures("env")
+def test_an_account_whose_zip_is_already_gone_is_still_deleted(
+    conn: psycopg.Connection[TupleRow], web: Callable[[dict[str, Route]], FakeWeb]
+) -> None:
+    user_id, _, paths = add_user_with_projects(conn, zips=1)
+    own = add_job(
+        conn,
+        kind="delete_account",
+        payload=f'{{"user_id": "{user_id}"}}',
+        status="running",
+    )
+    fake = web(
+        {
+            f"DELETE {object_url(paths[0])}": MISSING,
+            f"DELETE {user_url(user_id)}": b"{}",
+        }
+    )
+
+    delete_account(job_of(user_id, own))
+
+    assert fake.requests[-1].full_url == user_url(user_id)  # it went on to the user
+
+
+@pytest.mark.usefixtures("env")
+def test_a_failed_delete_logs_the_http_status(
+    web: Callable[[dict[str, Route]], FakeWeb], caplog: pytest.LogCaptureFixture
+) -> None:
+    web({f"DELETE {object_url('u/p.zip')}": 503})
+
+    with caplog.at_level("WARNING"), pytest.raises(IngestError):
+        delete_upload(Job(1, "delete_upload", {"storage_path": "u/p.zip"}, 1, 3))
+
+    assert "HTTP 503" in caplog.text
+    assert "u/p.zip" not in caplog.text

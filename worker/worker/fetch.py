@@ -61,18 +61,17 @@ logger = logging.getLogger(__name__)
 
 def log_failure(url: str, error: BaseException) -> None:
     """Say why a download failed. Only the host is logged: paths can hold user ids."""
+    host = urllib.parse.urlsplit(url).hostname
+    if isinstance(error, urllib.error.HTTPError):
+        logger.warning("download failed: host=%s HTTP %s", host, error.code)
+        return
     reason = getattr(error, "reason", error)
     hint = (
         " (the TLS certificate could not be verified: a proxy or antivirus may be re-signing HTTPS, see certs/)"
         if "certificate" in str(reason).lower()
         else ""
     )
-    logger.warning(
-        "download failed: host=%s %s%s",
-        urllib.parse.urlsplit(url).hostname,
-        type(reason).__name__,
-        hint,
-    )
+    logger.warning("download failed: host=%s %s%s", host, type(reason).__name__, hint)
 
 
 def open_url(request: urllib.request.Request) -> IO[bytes]:
@@ -91,11 +90,7 @@ def _get(
     except urllib.error.HTTPError as error:
         error.close()
         if error.code != 404:
-            logger.warning(
-                "download failed: host=%s HTTP %s",
-                urllib.parse.urlsplit(url).hostname,
-                error.code,
-            )
+            log_failure(url, error)
         raise ingest_error(
             not_found if error.code == 404 else DOWNLOAD_FAILED
         ) from None

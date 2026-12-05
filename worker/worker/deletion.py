@@ -3,6 +3,7 @@ the worker holds: users may add files to Storage but not remove them, and the AP
 delete a sign-in user.
 """
 
+import json
 import os
 import urllib.error
 import urllib.request
@@ -15,8 +16,19 @@ from worker import fetch
 from worker.errors import DOWNLOAD_FAILED, UNEXPECTED, ingest_error
 
 
+def _says_not_found(error: urllib.error.HTTPError) -> bool:
+    """Supabase Storage reports a missing object as HTTP 400 with statusCode "404" in the body."""
+    if error.code != 400:
+        return False
+    try:
+        body = json.loads(error.read(2000))
+    except (OSError, ValueError):
+        return False
+    return isinstance(body, dict) and str(body.get("statusCode")) == "404"
+
+
 def _delete(url: str, headers: dict[str, str]) -> None:
-    """DELETE a URL. Already gone (404) counts as done; any other failure is retried."""
+    """DELETE a URL. Already gone counts as done; any other failure is retried."""
     request = urllib.request.Request(
         url, headers={"User-Agent": fetch.USER_AGENT, **headers}, method="DELETE"
     )
@@ -24,8 +36,9 @@ def _delete(url: str, headers: dict[str, str]) -> None:
         with fetch.open_url(request):
             pass
     except urllib.error.HTTPError as error:
+        gone = error.code == 404 or _says_not_found(error)
         error.close()
-        if error.code == 404:
+        if gone:
             return
         fetch.log_failure(url, error)
         raise ingest_error(DOWNLOAD_FAILED) from None

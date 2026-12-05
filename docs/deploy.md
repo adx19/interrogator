@@ -16,6 +16,11 @@ Supabase shows three connection strings under **Connect** (top of the project pa
 
 Add `?sslmode=require` to the end of each string, and replace `[YOUR-PASSWORD]` with the database password (reset it on the Connect page if you no longer have it).
 
+Connection settings, as reviewed on 6 Dec 2026 (each point has a test):
+
+- **API:** one short connection per request, closed when the request ends (`with psycopg.connect`), so there is no pool in the app; the transaction pooler does the pooling. Each has a 5 second connect timeout and no prepared statements. The user's role and claims are set with `set local` and `set_config(..., true)` inside the request's transaction, which is what a transaction pooler allows.
+- **Worker:** every connection (the loop, ingest and account deletion) comes from `worker/db.py`: a 5 second connect timeout and TCP keepalives, so a connection the network dropped fails within about a minute. If the loop's connection is lost it closes it and reconnects, waiting 1, 2, 5, 10, then 30 seconds between tries, and logs only the error type. A job that was running at that moment is picked up again by the 15 minute reclaim.
+
 ## 1. Supabase
 
 1. Create a free project (a region close to you and to Render's region). Keep the database password.

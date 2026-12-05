@@ -132,13 +132,3 @@ def test_an_ordinary_bug_still_stops_the_worker(
 
     with pytest.raises(ValueError):
         serve(FakeConn, "w", {}, threading.Event())  # type: ignore[arg-type]
-
-
-def test_the_connection_checks_that_it_is_alive() -> None:
-    options = worker_main.CONNECT_OPTIONS
-
-    assert options["connect_timeout"] == 5
-    assert options["autocommit"] is True
-    assert options["keepalives"] == 1
-    assert options["keepalives_idle"] <= 60
-    assert options["keepalives_count"] >= 1

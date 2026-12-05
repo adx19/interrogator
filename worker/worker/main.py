@@ -15,6 +15,7 @@ import psycopg
 from core.queue import Job, PermanentError, claim, complete, describe, fail, reclaim
 from psycopg.rows import TupleRow
 
+from worker.db import connect
 from worker.deletion import delete_account, delete_upload
 from worker.ingest import ingest
 
@@ -23,16 +24,6 @@ logger = logging.getLogger(__name__)
 IDLE_SECONDS = 3
 # Waits after a lost database connection; the last one repeats until it works again.
 RECONNECT_SECONDS = (1, 2, 5, 10, 30)
-# The loop's connection. Keepalives make a connection that the network silently dropped
-# (a sleeping laptop, a pooler restart) fail within about a minute instead of hanging.
-CONNECT_OPTIONS: dict[str, int | bool] = {
-    "autocommit": True,
-    "connect_timeout": 5,
-    "keepalives": 1,
-    "keepalives_idle": 30,
-    "keepalives_interval": 10,
-    "keepalives_count": 3,
-}
 
 Handler = Callable[[Job], None]
 
@@ -76,14 +67,6 @@ def run(
     while not stop.is_set():
         if not run_once(conn, worker_id, handlers):
             stop.wait(IDLE_SECONDS)
-
-
-def connect() -> psycopg.Connection[TupleRow]:
-    conn: psycopg.Connection[TupleRow] = psycopg.connect(
-        os.environ["DATABASE_URL"],
-        **CONNECT_OPTIONS,  # type: ignore[arg-type]
-    )
-    return conn
 
 
 def serve(

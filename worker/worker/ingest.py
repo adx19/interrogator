@@ -7,7 +7,6 @@ chunks are committed.
 """
 
 import logging
-import os
 import tempfile
 from pathlib import Path
 
@@ -18,6 +17,7 @@ from core.queue import Job, PermanentError
 from psycopg.rows import TupleRow
 
 from worker import chunks, extract, fetch, files, store
+from worker.db import connect
 
 logger = logging.getLogger(__name__)
 from worker.errors import (
@@ -31,9 +31,7 @@ from worker.errors import (
 
 def ingest(job: Job) -> None:
     project_id = job.payload["project_id"]
-    with psycopg.connect(
-        os.environ["DATABASE_URL"], autocommit=True, connect_timeout=5
-    ) as conn:
+    with connect() as conn:
         row = conn.execute(
             "select owner_id, source_type, source_url, storage_path"
             " from app.projects where id = %s",

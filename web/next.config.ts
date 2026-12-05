@@ -1,5 +1,10 @@
 import type { NextConfig } from "next";
 
+import { parsePublicEnv } from "./lib/env";
+
+// A missing NEXT_PUBLIC variable fails the build (and `next dev`) right here.
+parsePublicEnv(process.env);
+
 const nextConfig: NextConfig = {
   /* config options here */
   agentRules: false,

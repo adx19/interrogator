@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 
 import { Logo } from "./Logo";
 import { SignedInRedirect } from "./SignedInRedirect";
+import { SiteFooter } from "./SiteFooter";
 
 const STEPS: { title: string; text: string; icon: ReactNode }[] = [
   {
@@ -216,23 +217,24 @@ export function HomePage() {
           id="privacy"
           className="mx-auto mb-14 max-w-[1200px] px-4 md:px-12"
         >
-          <p className="rounded-card bg-surface-2 px-7 py-6 leading-relaxed">
-            <strong>Your code, your call.</strong> Parts of your code go to
-            Google&apos;s Gemini API to write and score questions. Secrets are
-            stripped first, and deleting a project deletes everything about it.
-          </p>
+          <div className="flex flex-wrap items-center gap-4 rounded-card bg-surface-2 px-7 py-6">
+            <p className="flex-1 basis-[600px] leading-relaxed">
+              <strong>Your code, your call.</strong> Parts of your code go to
+              Google&apos;s Gemini API to write and score questions. Secrets are
+              stripped first, and deleting a project deletes everything about
+              it.
+            </p>
+            <Link
+              href="/privacy"
+              className="font-semibold text-accent underline-offset-2 hover:underline"
+            >
+              Read the data notice
+            </Link>
+          </div>
         </section>
       </main>
 
-      <footer className="flex flex-wrap gap-5 border-t border-border px-4 py-6 text-sm text-muted md:px-12">
-        <span>Interrogator</span>
-        <a
-          href="https://github.com/adx19/interrogator"
-          className="hover:text-text"
-        >
-          GitHub
-        </a>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

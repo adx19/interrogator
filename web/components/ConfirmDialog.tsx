@@ -37,10 +37,27 @@ export function ConfirmDialog({
     if (!open && element.open) element.close();
   }, [open]);
 
+  // A modal dialog that is still open when its page goes away (or is hidden behind the
+  // next one) leaves every page after it unclickable. Always close it with the page.
+  const quiet = useRef(false);
+  useEffect(() => {
+    const element = dialog.current;
+    return () => {
+      if (element?.open) {
+        quiet.current = true; // the page is leaving: no cancel callback
+        element.close();
+      }
+    };
+  }, []);
+
   return (
     <dialog
       ref={dialog}
       onClose={() => {
+        if (quiet.current) {
+          quiet.current = false;
+          return;
+        }
         setTyped(""); // closing, however it happens, forgets what was typed
         onCancel();
       }}

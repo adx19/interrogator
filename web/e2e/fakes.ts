@@ -347,6 +347,8 @@ export async function fakeBackends(
         llm_calls_limit: 400,
         reset_at: "2026-12-01T08:00:00+00:00",
       });
+    if (path === "/projects" && method === "POST")
+      return reply(PROJECTS[3], 202);
     if (path === "/projects") return reply(projects);
     if (path === "/sessions" && method === "GET") {
       const filter = url.searchParams.get("project_id");

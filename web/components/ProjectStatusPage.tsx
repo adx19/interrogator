@@ -67,6 +67,7 @@ export function ProjectStatusPage() {
     setDeleteError(null);
     try {
       await api.request(`/projects/${id}`, { method: "DELETE" });
+      setConfirming(false); // close the dialog first, or it blocks the next page
       router.push("/projects");
     } catch (caught) {
       setDeleteError(message(caught));

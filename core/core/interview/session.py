@@ -18,7 +18,7 @@ import psycopg
 from psycopg.rows import TupleRow
 
 from core.interview import config
-from core.interview.verdict import decide, weighted_percent
+from core.interview.verdict import decide, pass_line, weighted_percent
 from core.judge import DIMENSIONS, BugfixTask, Judgement, judge_answer, judge_bugfix
 from core.llm import LLM
 from core.llm.gemini import MODEL_ID
@@ -137,6 +137,7 @@ class Report:
     verdict: str | None
     verdict_reason: str | None
     bugfix: float | None  # the bug-fix answer's %, or None without a bug-fix question
+    to_pass: str | None  # what to raise to reach Pass; None for a pass or no verdict
 
 
 @dataclass(frozen=True)
@@ -669,6 +670,18 @@ def report(
         for q in asked
         if q.scores is not None and q.rationale is not None
     ]
+    # Only a finished session has a verdict to move from; a pass has nothing to raise.
+    to_pass = (
+        pass_line(overall, topics, bugfix) if row[0] in ("fail", "waitlist") else None
+    )
     return Report(
-        session.status, overall, topics, dimensions, answers, row[0], row[1], bugfix
+        session.status,
+        overall,
+        topics,
+        dimensions,
+        answers,
+        row[0],
+        row[1],
+        bugfix,
+        to_pass,
     )

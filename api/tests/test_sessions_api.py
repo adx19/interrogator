@@ -412,3 +412,84 @@ def test_session_state_has_topics_citations_and_project(
     assert [t["state"] for t in topics][:3] == ["done", "current", "waiting"]
     assert topics[-1] == {"id": "bugfix", "state": "waiting"}
     assert MARKER not in json.dumps(state)
+
+
+def finished_session(
+    client: TestClient, database_url: str, user: uuid.UUID, scores: int | None = None
+) -> str:
+    """A completed session; scores rewrites every saved dimension score to that value."""
+    project = add_ready_project(database_url, user)
+    started = start(client, user, project).json()
+    question = started["question"]
+    while question is not None:
+        question = answer(client, user, started["session_id"], question)["question"]
+    if scores is not None:
+        with psycopg.connect(database_url) as conn:
+            conn.execute(
+                "update app.evaluations set scores = jsonb_build_object("
+                "'correctness', %s, 'specificity', %s, 'trade_offs', %s, 'failure_modes', %s)"
+                " where owner_id = %s",
+                (scores, scores, scores, scores, user),
+            )
+    return str(started["session_id"])
+
+
+def test_a_passing_report_has_nothing_to_raise(
+    client: TestClient, database_url: str, llm: FakeLLM
+) -> None:
+    user = add_user(database_url)
+    sid = finished_session(client, database_url, user)
+
+    body = client.get(f"/sessions/{sid}/report", headers=auth(user)).json()
+
+    assert body["verdict"] == "pass"
+    assert body["to_pass"] is None
+
+
+def test_a_report_below_pass_says_what_would_move_it(
+    client: TestClient, database_url: str, llm: FakeLLM
+) -> None:
+    user = add_user(database_url)
+    sid = finished_session(client, database_url, user, scores=2)  # 50% everywhere
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "update app.interview_sessions set verdict = 'fail' where id = %s", (sid,)
+        )
+
+    body = client.get(f"/sessions/{sid}/report", headers=auth(user)).json()
+
+    assert body["to_pass"].startswith(
+        "To move to Pass: raise your overall score to 75%"
+    )
+    assert "(now 50%)" in body["to_pass"]
+    assert "Caching" in body["to_pass"] or "API design" in body["to_pass"]
+
+
+def test_an_abandoned_session_has_no_pass_line(
+    client: TestClient, database_url: str, llm: FakeLLM
+) -> None:
+    user = add_user(database_url)
+    started = start(client, user, add_ready_project(database_url, user)).json()
+    answer(client, user, started["session_id"], started["question"])
+    client.post(f"/sessions/{started['session_id']}/abandon", headers=auth(user))
+
+    body = client.get(
+        f"/sessions/{started['session_id']}/report", headers=auth(user)
+    ).json()
+
+    assert body["status"] == "abandoned"
+    assert body["verdict"] is None and body["to_pass"] is None
+
+
+def test_a_running_session_has_no_pass_line_yet(
+    client: TestClient, database_url: str, llm: FakeLLM
+) -> None:
+    user = add_user(database_url)
+    started = start(client, user, add_ready_project(database_url, user)).json()
+    answer(client, user, started["session_id"], started["question"])
+
+    body = client.get(
+        f"/sessions/{started['session_id']}/report", headers=auth(user)
+    ).json()
+
+    assert body["status"] == "active" and body["to_pass"] is None

@@ -11,8 +11,11 @@ import { getSupabase } from "../lib/supabase";
 import { Logo } from "./Logo";
 import { useTheme } from "./ThemeProvider";
 
-// Interviews and Reports are left out until those pages are on show.
-const LINKS = [{ href: "/projects", label: "Projects" }];
+const LINKS = [
+  { href: "/projects", label: "Projects" },
+  { href: "/interviews", label: "Interviews" },
+  { href: "/reports", label: "Reports" },
+];
 
 /** The top bar of every signed-in page: nav, interviews left today, and the account menu. */
 export function AppHeader() {
@@ -65,8 +68,13 @@ export function AppHeader() {
       <nav aria-label="Main">
         <ul className="flex gap-1">
           {LINKS.map(({ href, label }) => {
+            // A report lives under /interviews/<id>/report but belongs to Reports.
+            const isReport = /^\/interviews\/[^/]+\/report$/.test(pathname);
             const current =
-              pathname === href || pathname.startsWith(`${href}/`);
+              href === "/reports"
+                ? pathname.startsWith("/reports") || isReport
+                : !isReport &&
+                  (pathname === href || pathname.startsWith(`${href}/`));
             return (
               <li key={href}>
                 <Link

@@ -1,6 +1,7 @@
 // Small display helpers shared by the project screens.
 import type { IconStatus } from "../components/StatusIcon";
 import type { Project, ProjectStatus } from "./pipeline";
+import type { SessionSummary, Verdict } from "./sessions";
 
 export const PROCESSING: ProjectStatus[] = [
   "queued",
@@ -26,6 +27,27 @@ export const STATUS_LABEL: Record<ProjectStatus, string> = {
 };
 
 /** Score band colour: 0 to 49% red, 50 to 74% orange, 75% and up green. */
+/** The newest finished (not abandoned, not running) interview of each project, by project id. */
+export function lastResults(
+  sessions: SessionSummary[],
+): Map<string, { verdict: Verdict; overall: number }> {
+  const newest = new Map<
+    string,
+    { at: number; verdict: Verdict; overall: number }
+  >();
+  for (const s of sessions) {
+    if (s.status !== "completed" || s.verdict === null || s.overall === null)
+      continue;
+    const at = new Date(s.created_at).getTime();
+    const current = newest.get(s.project_id);
+    if (!current || at > current.at)
+      newest.set(s.project_id, { at, verdict: s.verdict, overall: s.overall });
+  }
+  return new Map(
+    [...newest].map(([id, { verdict, overall }]) => [id, { verdict, overall }]),
+  );
+}
+
 export function bandColour(percent: number): string {
   if (percent >= 75) return "var(--band-high)";
   if (percent >= 50) return "var(--band-mid)";

@@ -201,6 +201,7 @@ const report = (
   verdict,
   verdict_reason: reason,
   bugfix: status === "completed" ? 62.5 : null,
+  to_pass: null as string | null,
 });
 
 const STATES: Record<string, object> = {
@@ -217,6 +218,10 @@ const STATES: Record<string, object> = {
     verdict_reason: "Pass: overall score 78%, every topic at 55% or above.",
   }),
   "s-gone": state("s-gone", "abandoned", null),
+  "s-wait": state("s-wait", "completed", null, {
+    verdict: "waitlist",
+    verdict_reason: "Waitlist: overall score 68% is between 55% and 75%.",
+  }),
 };
 
 const REPORTS: Record<string, object> = {
@@ -229,6 +234,16 @@ const REPORTS: Record<string, object> = {
     "Pass: overall score 78%, every topic at 55% or above.",
   ),
   "s-gone": report("abandoned", null, null),
+  "s-wait": {
+    ...report(
+      "completed",
+      "waitlist",
+      "Waitlist: overall score 68% is between 55% and 75%.",
+    ),
+    overall: 68.4,
+    to_pass:
+      "To move to Pass: raise your overall score to 75% or higher (now 68%) and raise Caching to 55% or higher (now 45%).",
+  },
 };
 
 const LIVE_TOPICS = [

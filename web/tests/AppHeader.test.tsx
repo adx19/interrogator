@@ -60,11 +60,11 @@ test("interviewsLeft never goes below zero", () => {
   expect(interviewsLeft({ sessions_today: 5, sessions_limit: 2 })).toBe(0);
 });
 
-test("the top nav links only Projects until the other pages are on show", () => {
+test("the top nav links Projects, Interviews and Reports", () => {
   render(<AppHeader />);
   const nav = screen.getByRole("navigation", { name: "Main" });
   const names = Array.from(nav.querySelectorAll("a")).map((a) => a.textContent);
-  expect(names).toEqual(["Projects"]);
+  expect(names).toEqual(["Projects", "Interviews", "Reports"]);
 });
 
 test("the logo and name link to Home, which sends signed-in users on to Projects", () => {
@@ -78,6 +78,31 @@ test("the current page is marked", () => {
   render(<AppHeader />);
   expect(
     screen.getByRole("link", { name: "Projects" }).getAttribute("aria-current"),
+  ).toBe("page");
+});
+
+test("a report page highlights Reports, not Interviews", () => {
+  pathname = "/interviews/abc/report";
+  render(<AppHeader />);
+
+  expect(
+    screen.getByRole("link", { name: "Reports" }).getAttribute("aria-current"),
+  ).toBe("page");
+  expect(
+    screen
+      .getByRole("link", { name: "Interviews" })
+      .getAttribute("aria-current"),
+  ).toBeNull();
+});
+
+test("an interview page highlights Interviews", () => {
+  pathname = "/interviews/new";
+  render(<AppHeader />);
+
+  expect(
+    screen
+      .getByRole("link", { name: "Interviews" })
+      .getAttribute("aria-current"),
   ).toBe("page");
 });
 

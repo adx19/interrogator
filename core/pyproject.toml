@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest==9.2.0", "ruff==0.17.6", "mypy==2.4.1", "interrogator-db==0.1.0"]
+dev = ["pytest==9.2.0", "hypothesis==6.170.28", "ruff==0.17.6", "mypy==2.4.1", "interrogator-db==0.1.0"]
 
 [tool.setuptools.packages.find]
 include = ["core", "core.*"]

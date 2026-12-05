@@ -7,8 +7,13 @@ import { api } from "../lib/api";
 import { ApiError } from "../lib/apiClient";
 import type { Project } from "../lib/pipeline";
 import {
+  VERDICT_COLOUR,
+  VERDICT_LABEL,
+  type SessionSummary,
+} from "../lib/sessions";
+import {
   PROCESSING,
-  bandColour,
+  lastResults,
   projectIcon,
   shortDate,
   sourceLabel,
@@ -51,6 +56,7 @@ export function ProjectsPage() {
   const router = useRouter();
   const params = useSearchParams();
   const [projects, setProjects] = useState<Project[] | null>(null);
+  const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [selected, setSelected] = useState<string | null>(null);
@@ -83,6 +89,15 @@ export function ProjectsPage() {
   }, []);
 
   useEffect(load, [load]);
+
+  // The last result on each card. Optional: a failure here just leaves the cards without one.
+  useEffect(() => {
+    api
+      .request<SessionSummary[]>("/sessions")
+      .then(setSessions)
+      .catch(() => setSessions([]));
+  }, []);
+  const results = useMemo(() => lastResults(sessions), [sessions]);
 
   const current = useMemo(
     () => projects?.find((project) => project.id === selected) ?? null,
@@ -142,11 +157,18 @@ export function ProjectsPage() {
                             : ""}
                         </span>
                         <span className="mt-auto flex items-center justify-between gap-2 text-sm">
-                          {typeof project.last_score === "number" ? (
+                          {results.get(project.id) ? (
                             <span
-                              style={{ color: bandColour(project.last_score) }}
+                              style={{
+                                color:
+                                  VERDICT_COLOUR[
+                                    results.get(project.id)!.verdict
+                                  ],
+                              }}
                             >
-                              Last: {Math.round(project.last_score)}%
+                              Last:{" "}
+                              {VERDICT_LABEL[results.get(project.id)!.verdict]},{" "}
+                              {Math.round(results.get(project.id)!.overall)}%
                             </span>
                           ) : (
                             <span />

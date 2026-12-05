@@ -17,7 +17,6 @@ export type Project = {
   secrets_redacted: number;
   created_at: string;
   chunks?: number;
-  last_score?: number | null; // percent, once interviews exist (B17)
 };
 
 export type StepState = "done" | "active" | "waiting" | "failed";

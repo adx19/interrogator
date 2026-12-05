@@ -6,10 +6,12 @@ import { VERDICT_COLOUR, VERDICT_LABEL, type Verdict } from "../lib/sessions";
 export function VerdictBanner({
   verdict,
   reason,
+  toPass,
   aside,
 }: {
   verdict: Verdict;
   reason: string;
+  toPass?: string | null;
   aside?: ReactNode;
 }) {
   return (
@@ -29,6 +31,7 @@ export function VerdictBanner({
           {VERDICT_LABEL[verdict]}
         </h2>
         <p className="text-lg leading-relaxed">{reason}</p>
+        {toPass && <p className="leading-relaxed">{toPass}</p>}
         <p className="text-[15px] leading-relaxed text-muted">
           This is a prediction from one practice session, not a real hiring
           result.

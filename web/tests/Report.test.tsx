@@ -63,6 +63,7 @@ const REPORT: Report = {
   verdict: "waitlist",
   verdict_reason: "Waitlist: overall score 62% is between 55% and 75%.",
   bugfix: 25.0,
+  to_pass: null,
 };
 
 const SESSION = {
@@ -138,4 +139,50 @@ test("an abandoned session shows the note and no verdict", () => {
   expect(
     screen.queryByRole("region", { name: "Predicted outcome" }),
   ).toBeNull();
+});
+
+test("the verdict card says what would move it to Pass", () => {
+  render(
+    <VerdictBanner
+      verdict="waitlist"
+      reason="Because."
+      toPass="To move to Pass: raise Caching to 55% or higher (now 45%)."
+    />,
+  );
+
+  const banner = screen.getByRole("region", { name: "Predicted outcome" });
+  expect(
+    within(banner).getByText(
+      "To move to Pass: raise Caching to 55% or higher (now 45%).",
+    ),
+  ).toBeTruthy();
+});
+
+test("a pass shows no move to Pass line", () => {
+  render(<VerdictBanner verdict="pass" reason="Because." toPass={null} />);
+
+  expect(screen.queryByText(/To move to Pass/)).toBeNull();
+});
+
+test("the report shows the API's line, and none for an abandoned session", () => {
+  const line =
+    "To move to Pass: raise your overall score to 75% or higher (now 62%).";
+  const { rerender } = render(
+    <ReportView report={{ ...REPORT, to_pass: line }} session={SESSION} />,
+  );
+  expect(screen.getByText(line)).toBeTruthy();
+
+  rerender(
+    <ReportView
+      report={{
+        ...REPORT,
+        status: "abandoned",
+        verdict: null,
+        verdict_reason: null,
+        to_pass: null,
+      }}
+      session={SESSION}
+    />,
+  );
+  expect(screen.queryByText(/To move to Pass/)).toBeNull();
 });

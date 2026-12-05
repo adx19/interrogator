@@ -89,3 +89,14 @@ test("the notice page has the same footer link", () => {
       .getAttribute("href"),
   ).toBe("/privacy");
 });
+
+test("Home's first step makes the same promise as the data notice, no stronger", () => {
+  render(<HomePage />);
+
+  expect(
+    screen.getByText(
+      "A public GitHub link or a zip. Likely keys and tokens are removed before anything is read.",
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/Keys and secrets are removed/)).toBeNull();
+});

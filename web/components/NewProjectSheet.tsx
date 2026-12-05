@@ -21,7 +21,7 @@ export type SheetStart = { mode?: Mode; url?: string; name?: string };
 
 const CONSENT_POINTS = [
   "Parts of your code are sent to Google's Gemini API to write and score questions.",
-  "Keys, tokens and .env files are removed before anything is sent.",
+  "Files like .env are skipped and likely keys and tokens are removed before anything is sent.",
   "Your code is kept until you delete the project.",
   "Only upload code you are allowed to share.",
 ];

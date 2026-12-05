@@ -284,6 +284,11 @@ test("deleting the account needs the email typed, then requests it and signs out
     await screen.findByRole("button", { name: /Delete account/ }),
   );
   const dialog = screen.getByRole("dialog", { name: "Delete your account?" });
+  expect(
+    within(dialog).getByText(
+      "You'll be signed out straight away. Your sign-in, every project, all stored code and all reports are removed when the processing worker next runs, which can take a while. This can't be undone.",
+    ),
+  ).toBeTruthy();
   const confirm = within(dialog).getByRole("button", {
     name: "Delete account",
   }) as HTMLButtonElement;

@@ -368,7 +368,7 @@ export function ProfilePage() {
       <ConfirmDialog
         open={deleteAccount}
         title="Delete your account?"
-        body="Your sign-in, every project, all stored code and all reports are removed. This can't be undone."
+        body="You'll be signed out straight away. Your sign-in, every project, all stored code and all reports are removed when the processing worker next runs, which can take a while. This can't be undone."
         confirmLabel="Delete account"
         confirmText={me.email ?? "delete my account"}
         busy={busy}

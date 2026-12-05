@@ -4,12 +4,14 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import type { Me } from "../lib/account";
 import { api } from "../lib/api";
 import { type Usage, interviewsLeft } from "../lib/quota";
 import { getSupabase } from "../lib/supabase";
 import { Logo } from "./Logo";
+import { useTheme } from "./ThemeProvider";
 
-// Interviews, Reports and Profile are left out until those pages are on show.
+// Interviews and Reports are left out until those pages are on show.
 const LINKS = [{ href: "/projects", label: "Projects" }];
 
 /** The top bar of every signed-in page: nav, interviews left today, and the account menu. */
@@ -19,16 +21,22 @@ export function AppHeader() {
   const [email, setEmail] = useState("");
   const [open, setOpen] = useState(false);
   const menu = useRef<HTMLDivElement>(null);
+  const { setTheme } = useTheme();
 
   useEffect(() => {
     api
-      .request<Usage>("/usage")
-      .then(setUsage)
+      .request<Me>("/me")
+      .then((me) => {
+        setUsage(me.usage);
+        // A new device has no saved choice yet: start from the account's.
+        if (localStorage.getItem("theme") === null)
+          setTheme(me.preferences.theme);
+      })
       .catch(() => setUsage(null)); // the counter is optional; pages show their own errors
     void getSupabase()
       .auth.getSession()
       .then(({ data }) => setEmail(data.session?.user.email ?? ""));
-  }, []);
+  }, [setTheme]);
 
   useEffect(() => {
     if (!open) return;
@@ -99,6 +107,12 @@ export function AppHeader() {
               {email && (
                 <p className="truncate px-3 py-2 text-sm text-muted">{email}</p>
               )}
+              <Link
+                href="/profile"
+                className="flex min-h-11 items-center rounded-control px-3 hover:bg-surface-2"
+              >
+                Profile
+              </Link>
               <button
                 type="button"
                 onClick={() => void getSupabase().auth.signOut()}

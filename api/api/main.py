@@ -1,16 +1,11 @@
 import os
-from typing import Annotated, Any
 
-import psycopg
-from fastapi import Depends, FastAPI
+from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from psycopg.rows import TupleRow
 from starlette.exceptions import HTTPException
 
-from api import projects, sessions
-from api.auth import require_user
-from api.database import user_db
+from api import me, projects, sessions
 from api.errors import (
     ApiError,
     handle_api_error,
@@ -35,11 +30,12 @@ app.add_middleware(
         for origin in os.environ.get("FRONTEND_ORIGINS", "").split(",")
         if origin.strip()
     ],
-    allow_methods=["GET", "POST", "DELETE"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
 )
 app.add_middleware(SecurityHeaders)
 
+app.include_router(me.router)
 app.include_router(projects.router)
 app.include_router(sessions.router)
 
@@ -47,13 +43,3 @@ app.include_router(sessions.router)
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
-
-
-@app.get("/me")
-def me(
-    claims: Annotated[dict[str, Any], Depends(require_user)],
-    conn: Annotated[psycopg.Connection[TupleRow], Depends(user_db)],
-) -> dict[str, Any]:
-    # No owner filter on purpose: RLS returns only the signed-in user's profile.
-    row = conn.execute("select display_name from profiles").fetchone()
-    return {"user_id": claims["sub"], "display_name": row[0] if row else None}

@@ -9,7 +9,7 @@ export const SHOTS = "test-results/screens";
 const CORS = {
   "access-control-allow-origin": "*",
   "access-control-allow-headers": "authorization, content-type",
-  "access-control-allow-methods": "GET, POST, DELETE",
+  "access-control-allow-methods": "GET, POST, PATCH, DELETE",
 };
 
 const minutesAgo = (minutes: number) =>
@@ -249,6 +249,33 @@ export async function fakeBackends(
     const method = request.method();
     const reply = (json: unknown, status = 200) =>
       route.fulfill({ status, headers: CORS, json });
+    if (path === "/me")
+      return reply({
+        user_id: "user-1",
+        display_name: "Abhijit P",
+        email: "dev@example.com",
+        provider: "github",
+        preferences: {
+          theme: "system",
+          default_role: "backend",
+          default_level: "junior",
+        },
+        usage: { sessions_today: sessionsToday, sessions_limit: 2 },
+      });
+    if (path === "/me/stats")
+      return reply({
+        interviews_done: 7,
+        average_score: 66.4,
+        latest_verdict: "waitlist",
+        weakest_topic: "caching",
+      });
+    if (path === "/me/preferences" && method === "PATCH")
+      return reply({
+        theme: "system",
+        default_role: "backend",
+        default_level: "junior",
+        ...request.postDataJSON(),
+      });
     if (path === "/usage")
       return reply({
         sessions_today: sessionsToday,

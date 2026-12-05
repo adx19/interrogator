@@ -41,7 +41,7 @@ test("the signed-in shell shows the nav, the counter and the account menu", asyn
   await expect(page.getByText("1 of 2 interviews left today")).toBeVisible();
 
   await page.getByRole("button", { name: "Account menu" }).click();
-  await expect(page.getByRole("link", { name: "Profile" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Profile" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   await page.screenshot({ path: `${SHOTS}/shell-menu.png` });
 });

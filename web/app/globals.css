@@ -1,9 +1,11 @@
 @import "tailwindcss";
 
 /* Design tokens (redesign, 5 Dec 2026). Every colour is a variable; data-theme="light|dark"
-   on <html> switches them. Dark is also the value when no theme is set. */
+   on <html> switches them. Dark is also the value when no theme is set. A .theme-dark
+   element is dark inside a light page (Home's example card, the interview room). */
 :root,
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+.theme-dark {
   color-scheme: dark;
   --bg: #101214;
   --surface: #171a1d;

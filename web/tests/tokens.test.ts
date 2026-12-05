@@ -5,16 +5,18 @@ import { describe, expect, test } from "vitest";
 const css = readFileSync(join(__dirname, "../app/globals.css"), "utf8");
 const flat = css.replace(/\s+/g, " ");
 
-/** The declarations inside the rule whose selector is exactly `selector`. */
+/** The declarations of the first rule whose selector list contains `selector`. */
 function block(selector: string): Record<string, string> {
-  const start = css.indexOf(`${selector} {`);
-  if (start === -1) return {};
-  const end = css.indexOf("}", start);
-  const out: Record<string, string> = {};
-  for (const m of css.slice(start, end).matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
-    out[m[1]] = m[2].trim().toLowerCase(); // Prettier writes hex in lower case
+  for (const rule of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    const selectors = rule[1].split(",").map((part) => part.trim());
+    if (!selectors.includes(selector)) continue;
+    const out: Record<string, string> = {};
+    for (const m of rule[2].matchAll(/(--[\w-]+):\s*([^;]+);/g)) {
+      out[m[1]] = m[2].trim().toLowerCase(); // Prettier writes hex in lower case
+    }
+    return out;
   }
-  return out;
+  return {};
 }
 
 // The approved design tokens (redesign/PLAN.md).
@@ -56,7 +58,10 @@ describe("design tokens", () => {
     expect(block(':root[data-theme="dark"]')).toMatchObject(lower(DARK));
   });
   test("dark is also the value when no theme is set", () => {
-    expect(css).toContain(':root,\n:root[data-theme="dark"] {');
+    expect(css).toContain(':root,\n:root[data-theme="dark"],\n.theme-dark {');
+  });
+  test("a .theme-dark scope uses the dark values inside a light page", () => {
+    expect(block(".theme-dark")).toMatchObject(lower(DARK));
   });
   test("radius is 8 px for controls and 12 px for cards", () => {
     expect(css).toMatch(/--radius-control:\s*8px/);

@@ -15,7 +15,7 @@
     "check": "pnpm run format:check && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run build:check && pnpm run test:build-css && pnpm run test:e2e",
     "test:build-css": "node scripts/checkBuildCss.mjs",
     "test:e2e": "PLAYWRIGHT_BROWSERS_PATH=0 playwright test",
-    "e2e:install": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium"
+    "e2e:install": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium firefox webkit"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.2",

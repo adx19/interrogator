@@ -1,6 +1,13 @@
+import { existsSync } from "node:fs";
+
 import { defineConfig, devices } from "@playwright/test";
 
-// Smoke tests: every page loads with the API and Supabase faked by route interception.
+// The tests run against the production build, the thing that ships, and it needs no
+// compiling while they run (a dev server handed WebKit a half-written script under load).
+if (!existsSync(".next/BUILD_ID"))
+  throw new Error("Build first: pnpm -C web run build:check");
+
+// Browser tests: every page with the API and Supabase faked by route interception.
 // Browsers live inside node_modules (PLAYWRIGHT_BROWSERS_PATH=0, set by the scripts).
 const PORT = 3100;
 const CROSS_BROWSER = /(smoke|home|theme|clickable|session|profile)\.e2e\.ts$/;
@@ -11,7 +18,6 @@ export default defineConfig({
   outputDir: "test-results/e2e",
   reporter: "list",
   timeout: 60_000,
-  // `next dev` compiles each route on first visit; many workers at once starve it and time out.
   workers: 2,
   use: { baseURL: `http://127.0.0.1:${PORT}` },
   projects: [
@@ -29,7 +35,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `pnpm exec next dev --port ${PORT} --hostname 127.0.0.1`,
+    command: `pnpm exec next start --port ${PORT} --hostname 127.0.0.1`,
     url: `http://127.0.0.1:${PORT}/signin`,
     reuseExistingServer: false,
     timeout: 180_000,

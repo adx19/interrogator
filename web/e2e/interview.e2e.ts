@@ -304,3 +304,82 @@ test("bug fix: deleting all the code shows it removed and Submit fix is off", as
   ).toHaveCount(4);
   await expect(page.getByRole("button", { name: "Submit fix" })).toBeDisabled();
 });
+
+test("report: a waitlist says what would move it to Pass", async ({ page }) => {
+  await fakeBackends(page);
+  await page.goto("/interviews/s-wait/report");
+
+  const verdict = page.getByRole("region", { name: "Predicted outcome" });
+  await expect(
+    verdict.getByRole("heading", { name: "Waitlist" }),
+  ).toBeVisible();
+  await expect(
+    verdict.getByText(
+      "To move to Pass: raise your overall score to 75% or higher (now 68%) and raise Caching to 55% or higher (now 45%).",
+    ),
+  ).toBeVisible();
+  await page.screenshot({
+    path: `${SHOTS}/report-waitlist.png`,
+    fullPage: true,
+  });
+});
+
+test("report: a pass has no move to Pass line, and neither does an abandoned session", async ({
+  page,
+}) => {
+  await fakeBackends(page);
+  for (const id of ["s-done", "s-gone"]) {
+    await page.goto(`/interviews/${id}/report`);
+    await expect(page.getByRole("heading", { name: "By topic" })).toBeVisible();
+    await expect(page.getByText(/To move to Pass/)).toHaveCount(0);
+  }
+});
+
+test("the nav leads to the Interviews and Reports lists", async ({ page }) => {
+  await fakeBackends(page);
+  await page.goto("/projects");
+  const nav = page.getByRole("navigation", { name: "Main" });
+
+  await nav.getByRole("link", { name: "Interviews" }).click();
+  await expect(page).toHaveURL(/\/interviews$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Interviews" }),
+  ).toBeVisible();
+  // Every session: running, finished and abandoned.
+  await expect(page.getByText("In progress")).toBeVisible();
+  await expect(page.getByText("Abandoned")).toBeVisible();
+
+  await nav.getByRole("link", { name: "Reports" }).click();
+  await expect(page).toHaveURL(/\/reports$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Reports" }),
+  ).toBeVisible();
+  // Finished sessions only.
+  const rows = page.locator("main ul a:visible");
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Completed");
+  await expect(
+    page.getByText("Abandoned").filter({ visible: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByText("In progress").filter({ visible: true }),
+  ).toHaveCount(0);
+});
+
+test("a project card shows the result of its last finished interview", async ({
+  page,
+}) => {
+  await fakeBackends(page);
+  await page.goto("/projects");
+
+  await expect(page.getByRole("button", { name: /shop-api/ })).toContainText(
+    "Last: Pass, 78%",
+  );
+  await expect(
+    page.getByRole("button", { name: /portfolio/ }),
+  ).not.toContainText("Last:");
+  await page.screenshot({
+    path: `${SHOTS}/projects-last-result.png`,
+    fullPage: true,
+  });
+});

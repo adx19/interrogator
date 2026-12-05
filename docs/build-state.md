@@ -1,6 +1,6 @@
 # Build state
 
-Last updated: 30 Nov 2026
+Last updated: 6 Dec 2026
 
 ## Status
 
@@ -23,7 +23,24 @@ Last updated: 30 Nov 2026
 | B15 Bug-fix pool and judging | Done; merged into `main` (CI green) |
 | B16 Frontend A: sign-in, projects, signed upload with consent | Done; merged into `main` (CI green) |
 | B17 Frontend B: picker, interview, bug-fix, report with verdict | Done; merged into `main` (CI green) |
-| B18 Deploy | Code done on `block/B18-deploy`; waiting for push and merge, then the dashboard steps and the live smoke test |
+| B18 Deploy | Done; deployed (Vercel, Render, Supabase, the worker in Docker on the developer's PC) and smoke-tested live |
+
+## Redesign (Dec 2026)
+
+The screens were redone in a second round of blocks. Each was merged into `main` only with `./check.sh` and CI green.
+
+| Block | What |
+| --- | --- |
+| B0 | Setup, dependency audits, stylesheet check on the production build |
+| B1 | Design tokens, Light, Dark and System theme with no flash, top bar, public Home page |
+| Restyle | Every existing screen restyled to the approved mock-ups; env variables checked at build time |
+| B2 | Profile page, preferences, stats |
+| B6 | Delete a project, delete the account (the worker finishes it) |
+| B3 | Role, level and briefing steps; a whole interview tested in the browser |
+| B4 | Bug-fix editor with a line diff ("Your changes") |
+| B5 | "What would move it to Pass" line, last result on project cards, Interviews and Reports lists |
+| B7 | Worker reconnect, idle sessions abandoned in the list, `memo` and `forwardRef` chunking |
+| B8 | Data notice page, failed-deletion surfacing, accessibility, loading, empty and error states, phone and tablet layouts, Firefox and WebKit, release |
 
 ## Usage log
 

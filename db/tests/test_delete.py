@@ -204,3 +204,23 @@ def test_the_request_needs_a_signed_in_user(db_url: str) -> None:
         conn.execute("set local role anon")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute("select app.request_account_deletion()")
+
+
+def test_deleting_the_sign_in_user_leaves_no_row_behind(db_url: str) -> None:
+    with psycopg.connect(db_url) as conn:
+        user = seed_user(conn)
+        other = seed_user(conn)
+        before_other = counts(conn, other["user_id"])
+
+        conn.execute("delete from auth.users where id = %s", (user["user_id"],))
+
+        assert set(counts(conn, user["user_id"]).values()) == {0}
+        assert (
+            one(
+                conn,
+                "select count(*) from app.profiles where id = %s",
+                (user["user_id"],),
+            )
+            == 0
+        )
+        assert counts(conn, other["user_id"]) == before_other

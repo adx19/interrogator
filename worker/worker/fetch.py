@@ -59,7 +59,7 @@ _opener = urllib.request.build_opener(_NoRedirects)
 logger = logging.getLogger(__name__)
 
 
-def _log_failure(url: str, error: BaseException) -> None:
+def log_failure(url: str, error: BaseException) -> None:
     """Say why a download failed. Only the host is logged: paths can hold user ids."""
     reason = getattr(error, "reason", error)
     hint = (
@@ -100,7 +100,7 @@ def _get(
             not_found if error.code == 404 else DOWNLOAD_FAILED
         ) from None
     except OSError as error:
-        _log_failure(url, error)
+        log_failure(url, error)
         raise ingest_error(DOWNLOAD_FAILED) from None
 
 
@@ -151,7 +151,7 @@ def download_github(repo: GitHubRepo, sha: str, target: Path) -> None:
     _save(_get(url, {}, NOT_FOUND), target)
 
 
-def _storage_object(storage_path: str) -> tuple[str, dict[str, str]]:
+def storage_object(storage_path: str) -> tuple[str, dict[str, str]]:
     """The URL of an uploaded object and the service-key headers (worker only)."""
     segments = storage_path.split("/")
     if not all(
@@ -167,12 +167,12 @@ def _storage_object(storage_path: str) -> tuple[str, dict[str, str]]:
 
 def download_upload(storage_path: str, target: Path) -> None:
     """Downloads an uploaded zip from Storage."""
-    url, headers = _storage_object(storage_path)
+    url, headers = storage_object(storage_path)
     _save(_get(url, headers, DOWNLOAD_FAILED), target)
 
 
 def delete_upload(storage_path: str) -> None:
     """Deletes an uploaded zip from Storage; only called once the ingest has succeeded."""
-    url, headers = _storage_object(storage_path)
+    url, headers = storage_object(storage_path)
     with _get(url, headers, DOWNLOAD_FAILED, method="DELETE"):
         pass

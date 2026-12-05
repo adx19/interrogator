@@ -332,6 +332,18 @@ def _abandon_if_idle(
     return False
 
 
+def abandon_idle_sessions(conn: psycopg.Connection[TupleRow], now: datetime) -> int:
+    """Marks every active session idle for over IDLE_MINUTES as abandoned, for whoever the
+    connection is allowed to see (row-level security: the caller's own). Returns how many."""
+    cutoff = now - timedelta(minutes=config.IDLE_MINUTES)
+    cur = conn.execute(
+        "update app.interview_sessions set status = 'abandoned'"
+        " where status = 'active' and last_activity_at < %s",
+        (cutoff,),
+    )
+    return cur.rowcount
+
+
 def _asked(conn: psycopg.Connection[TupleRow], session_id: uuid.UUID) -> list[_Asked]:
     rows = conn.execute(
         "select q.id, q.position, q.kind, q.topic, q.text, q.cited_chunk_ids, a.id,"

@@ -14,6 +14,7 @@ from core.interview.session import (
     SessionError,
     SessionLimitError,
     UserDB,
+    abandon_idle_sessions,
     abandon_session,
     continue_session,
     llm_quota,
@@ -117,6 +118,9 @@ def list_sessions(db: DB, project_id: uuid.UUID | None = None) -> list[dict[str,
     """The caller's sessions (RLS), newest first, with the overall % of the topic
     answers so far (None before the first score)."""
     with db.transaction() as conn:
+        abandon_idle_sessions(
+            conn, datetime.now(UTC)
+        )  # so the list never shows a stale "active"
         rows = conn.execute(
             "select s.id, s.project_id, p.name, s.role, s.level, s.status,"
             " s.created_at, s.verdict, coalesce(array_agg(e.scores)"

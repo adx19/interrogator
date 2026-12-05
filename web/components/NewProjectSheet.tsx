@@ -71,6 +71,18 @@ export function NewProjectSheet({
     if (!open && element.open) element.close();
   }, [open]);
 
+  // Close with the page: an open modal dialog behind the next page makes it unclickable.
+  const quiet = useRef(false);
+  useEffect(() => {
+    const element = dialog.current;
+    return () => {
+      if (element?.open) {
+        quiet.current = true; // the page is leaving: no close callback
+        element.close();
+      }
+    };
+  }, []);
+
   function choose(chosen: File | undefined) {
     if (!chosen) return;
     const problem = checkZip(chosen);
@@ -140,7 +152,13 @@ export function NewProjectSheet({
   return (
     <dialog
       ref={dialog}
-      onClose={onClose}
+      onClose={() => {
+        if (quiet.current) {
+          quiet.current = false;
+          return;
+        }
+        onClose();
+      }}
       aria-labelledby={`${ids}-title`}
       className="sheet"
     >

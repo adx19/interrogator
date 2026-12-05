@@ -76,7 +76,7 @@ def job_row(conn: psycopg.Connection[TupleRow], job_id: int) -> dict[str, Any]:
     }
 
 
-Route = bytes | int | Callable[[], IO[bytes]]
+Route = bytes | int | tuple[int, bytes] | Callable[[], IO[bytes]]
 
 
 class FakeWeb:
@@ -98,6 +98,10 @@ class FakeWeb:
         if isinstance(route, int):
             raise urllib.error.HTTPError(
                 request.full_url, route, "error", Message(), None
+            )
+        if isinstance(route, tuple):  # an error status that comes with a body
+            raise urllib.error.HTTPError(
+                request.full_url, route[0], "error", Message(), io.BytesIO(route[1])
             )
         if isinstance(route, bytes):
             return io.BytesIO(route)

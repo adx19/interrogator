@@ -231,12 +231,73 @@ const REPORTS: Record<string, object> = {
   "s-gone": report("abandoned", null, null),
 };
 
+const LIVE_TOPICS = [
+  "api_design",
+  "caching",
+  "failure_handling",
+  "concurrency_jobs",
+];
+
+/** A session that really counts: each answer moves to the next question, the 8th ends it. */
+function liveSession() {
+  const answers: { question: string; answer: string }[] = [];
+  let abandoned = false;
+  const question = () => {
+    const position = answers.length + 1;
+    return {
+      ...QUESTION,
+      id: `live-q${position}`,
+      position,
+      topic: LIVE_TOPICS[(position - 1) % LIVE_TOPICS.length],
+      text: `Live question ${position}: what does this part of the code do?`,
+    };
+  };
+  const done = () => abandoned || answers.length >= 8;
+  return {
+    abandoned: () => abandoned,
+    abandon: () => {
+      abandoned = true;
+    },
+    answered: () => answers.length,
+    record: (text: string) => {
+      answers.push({ question: question().text, answer: text });
+    },
+    state: () =>
+      state(
+        "s-live",
+        abandoned ? "abandoned" : answers.length >= 8 ? "completed" : "active",
+        done() ? null : question(),
+        { questions_asked: answers.length + 1 },
+      ),
+    report: () => ({
+      ...report(
+        abandoned ? "abandoned" : done() ? "completed" : "active",
+        done() && !abandoned ? "pass" : null,
+        done() && !abandoned
+          ? "Pass: overall score 78%, every topic at 55% or above."
+          : null,
+        0,
+      ),
+      answers: answers.map((a, index) => ({
+        position: index + 1,
+        kind: "standard",
+        topic: LIVE_TOPICS[index % LIVE_TOPICS.length],
+        question: a.question,
+        answer: a.answer,
+        scores: scores(3, 3, 3, 3),
+        flagged: false,
+      })),
+    }),
+  };
+}
+
 export type Fakes = { projects?: object[]; sessionsToday?: number };
 
 export async function fakeBackends(
   page: Page,
   { projects = PROJECTS, sessionsToday = 1 }: Fakes = {},
 ) {
+  const live = liveSession();
   await page.route(`${SUPABASE}/**`, (route) =>
     route.fulfill({ status: 200, headers: CORS, json: {} }),
   );
@@ -286,6 +347,8 @@ export async function fakeBackends(
         llm_calls_limit: 400,
         reset_at: "2026-12-01T08:00:00+00:00",
       });
+    if (path === "/projects" && method === "POST")
+      return reply(PROJECTS[3], 202);
     if (path === "/projects") return reply(projects);
     if (path === "/sessions" && method === "GET") {
       const filter = url.searchParams.get("project_id");
@@ -293,6 +356,29 @@ export async function fakeBackends(
     }
     if (path === "/sessions" && method === "POST")
       return reply({ session_id: "s-active", question: QUESTION }, 201);
+    if (path.startsWith("/sessions/s-live")) {
+      if (path === "/sessions/s-live") return reply(live.state());
+      if (path.endsWith("/report")) return reply(live.report());
+      if (path.endsWith("/abandon")) {
+        live.abandon();
+        return route.fulfill({ status: 204, headers: CORS });
+      }
+      if (path.endsWith("/answers")) {
+        const text = String(request.postDataJSON()?.text ?? "");
+        if (!text.trim())
+          return reply(
+            { code: "invalid_request", message: "The request is not valid." },
+            422,
+          );
+        live.record(text);
+        const complete = live.answered() >= 8;
+        return reply({
+          acknowledgement: "Answer recorded.",
+          question: complete ? null : live.state().question,
+          complete,
+        });
+      }
+    }
     const session = path.match(/^\/sessions\/([\w-]+)(\/\w+)?$/);
     if (session) {
       const [, id, action] = session;

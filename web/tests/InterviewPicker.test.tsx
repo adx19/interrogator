@@ -1,48 +1,185 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { InterviewPicker } from "../components/InterviewPicker";
+import type { Level, Role } from "../lib/sessions";
 
 afterEach(cleanup);
 
-const startButton = () =>
-  screen.getByRole("button", { name: "Start interview" }) as HTMLButtonElement;
-
-test("Start waits for a role and a level, then sends both", () => {
+function show(
+  props: {
+    sessionsLeft?: number;
+    busy?: boolean;
+    defaultRole?: Role | null;
+    defaultLevel?: Level | null;
+  } = {},
+) {
   const onStart = vi.fn();
-  render(<InterviewPicker sessionsLeft={2} busy={false} onStart={onStart} />);
+  const onBack = vi.fn();
+  render(
+    <InterviewPicker
+      projectName="payments-service"
+      sessionsLeft={props.sessionsLeft ?? 2}
+      busy={props.busy ?? false}
+      defaultRole={props.defaultRole ?? null}
+      defaultLevel={props.defaultLevel ?? null}
+      onStart={onStart}
+      onBack={onBack}
+    />,
+  );
+  return { onStart, onBack };
+}
 
-  expect(startButton().disabled).toBe(true);
-  fireEvent.click(screen.getByRole("radio", { name: /Full-stack/ }));
-  expect(startButton().disabled).toBe(true);
-  fireEvent.click(screen.getByRole("radio", { name: /Mid/ }));
-  expect(startButton().disabled).toBe(false);
+const next = () =>
+  screen.getByRole("button", { name: "Next" }) as HTMLButtonElement;
+const back = () => screen.getByRole("button", { name: "Back" });
+const stepper = () => screen.getByRole("list", { name: "Steps" });
+const pick = (name: RegExp) =>
+  fireEvent.click(screen.getByRole("radio", { name }));
+
+test("it starts on the Role step and Next waits for a role", () => {
+  show();
 
   expect(
-    screen.getByText("Full-stack · Mid · 8 questions and 1 bug-fix task"),
+    screen.getByRole("heading", {
+      level: 1,
+      name: "Which role are you interviewing for?",
+    }),
   ).toBeTruthy();
-  fireEvent.click(startButton());
-  expect(onStart).toHaveBeenCalledWith("fullstack", "mid");
+  expect(screen.getAllByRole("radio")).toHaveLength(4);
+  expect(next().disabled).toBe(true);
+  pick(/Full-stack/);
+  expect(next().disabled).toBe(false);
 });
 
 test("role cards show the tag and the role's topics", () => {
-  render(<InterviewPicker sessionsLeft={1} busy={false} onStart={vi.fn()} />);
-
-  const backend = screen.getByRole("radio", { name: /Backend/ });
-  const card = backend.closest("label") as HTMLElement;
+  show();
+  const card = screen
+    .getByRole("radio", { name: /Backend/ })
+    .closest("label") as HTMLElement;
   expect(card.textContent).toContain("API");
   expect(card.textContent).toContain(
     "API design, Data and indexing, Caching, Concurrency and background jobs, Failure handling",
   );
-  expect(screen.getAllByRole("radio")).toHaveLength(8);
-  expect(screen.getByText(/1 of 2 sessions left today\./)).toBeTruthy();
 });
 
-test("no sessions left disables Start", () => {
-  render(<InterviewPicker sessionsLeft={0} busy={false} onStart={vi.fn()} />);
-  fireEvent.click(screen.getByRole("radio", { name: /Backend/ }));
-  fireEvent.click(screen.getByRole("radio", { name: /Junior/ }));
+test("role, then level, then the briefing, then the interview starts", () => {
+  const { onStart } = show();
 
-  expect(startButton().disabled).toBe(true);
+  pick(/Backend/);
+  fireEvent.click(next());
+  expect(screen.getByRole("heading", { level: 1, name: "Level" })).toBeTruthy();
+  expect(next().disabled).toBe(true);
+  pick(/Junior/);
+  fireEvent.click(next());
+
+  expect(screen.getByText("Backend · Junior · payments-service")).toBeTruthy();
+  expect(
+    screen.getByRole("heading", { level: 1, name: "Before you go in" }),
+  ).toBeTruthy();
+  expect(screen.getByText("8 questions, then one bug fix")).toBeTruthy();
+  expect(screen.getByText("One sitting")).toBeTruthy();
+  expect(screen.getByText("No feedback until the end")).toBeTruthy();
+  expect(screen.getByText("2 of 2 interviews left today")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Enter the interview" }));
+  expect(onStart).toHaveBeenCalledExactlyOnceWith("backend", "junior");
+});
+
+test("Back keeps the choices", () => {
+  show();
+  pick(/Frontend/);
+  fireEvent.click(next());
+  pick(/Senior/);
+
+  fireEvent.click(back());
+  expect(
+    (screen.getByRole("radio", { name: /Frontend/ }) as HTMLInputElement)
+      .checked,
+  ).toBe(true);
+  fireEvent.click(next());
+  expect(
+    (screen.getByRole("radio", { name: /Senior/ }) as HTMLInputElement).checked,
+  ).toBe(true);
+});
+
+test("Change level goes back to the level with the choice kept", () => {
+  show();
+  pick(/Backend/);
+  fireEvent.click(next());
+  pick(/Mid/);
+  fireEvent.click(next());
+
+  fireEvent.click(screen.getByRole("button", { name: "Change level" }));
+
+  expect(screen.getByRole("heading", { level: 1, name: "Level" })).toBeTruthy();
+  expect(
+    (screen.getByRole("radio", { name: /Mid/ }) as HTMLInputElement).checked,
+  ).toBe(true);
+});
+
+test("the profile defaults are already chosen", () => {
+  show({ defaultRole: "devops", defaultLevel: "senior" });
+
+  expect(
+    (screen.getByRole("radio", { name: /DevOps/ }) as HTMLInputElement).checked,
+  ).toBe(true);
+  expect(next().disabled).toBe(false);
+  fireEvent.click(next());
+  expect(
+    (screen.getByRole("radio", { name: /Senior/ }) as HTMLInputElement).checked,
+  ).toBe(true);
+});
+
+test("Back on the first step leaves for the project list", () => {
+  const { onBack } = show();
+  fireEvent.click(
+    screen.getByRole("button", { name: /Back to payments-service/ }),
+  );
+  expect(onBack).toHaveBeenCalledOnce();
+});
+
+test("the step list shows the current step and the finished ones", () => {
+  show();
+  expect(
+    within(stepper())
+      .getByText("Role")
+      .closest("li")
+      ?.getAttribute("aria-current"),
+  ).toBe("step");
+
+  pick(/Backend/);
+  fireEvent.click(next());
+
+  const role = within(stepper()).getByText("Role").closest("li") as HTMLElement;
+  expect(role.getAttribute("aria-current")).toBeNull();
+  expect(within(role).getByText("(done)")).toBeTruthy();
+  expect(
+    within(stepper())
+      .getByText("Level")
+      .closest("li")
+      ?.getAttribute("aria-current"),
+  ).toBe("step");
+});
+
+test("no interviews left, or busy, stops Enter the interview", () => {
+  for (const props of [{ sessionsLeft: 0 }, { busy: true }]) {
+    cleanup();
+    show({ ...props, defaultRole: "backend", defaultLevel: "mid" });
+    fireEvent.click(next());
+    fireEvent.click(next());
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Enter the interview",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  }
 });

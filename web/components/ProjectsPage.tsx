@@ -208,7 +208,10 @@ export function ProjectsPage() {
             setSheet(null);
             if (requested) router.replace("/projects");
           }}
-          onCreated={(project) => router.push(`/projects/${project.id}`)}
+          onCreated={(project) => {
+            setSheet(null); // close the dialog first, or it blocks the next page
+            router.push(`/projects/${project.id}`);
+          }}
         />
       )}
     </div>

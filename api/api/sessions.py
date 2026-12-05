@@ -8,6 +8,7 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Annotated, Any, Literal
 
+import psycopg
 from core.interview import config
 from core.interview.session import (
     SessionError,
@@ -28,6 +29,7 @@ from core.llm.gemini import GeminiClient
 from core.questions import QuestionGenerationError
 from core.quota import QuotaExceededError, next_reset, pacific_day
 from fastapi import APIRouter, Depends, Response
+from psycopg.rows import TupleRow
 from pydantic import BaseModel, ConfigDict
 
 from api.database import user_session
@@ -279,21 +281,28 @@ def get_report(session_id: uuid.UUID, db: DB) -> dict[str, Any]:
         return asdict(report(db, session_id))
 
 
+def sessions_today(conn: psycopg.Connection[TupleRow], now: datetime) -> int:
+    """The caller's sessions started on the current Pacific day (RLS)."""
+    row = conn.execute(
+        "select count(*) from app.interview_sessions"
+        " where (created_at at time zone 'America/Los_Angeles')::date = %s",
+        (pacific_day(now),),
+    ).fetchone()
+    assert row is not None
+    return int(row[0])
+
+
 @router.get("/usage")
 def get_usage(db: DB) -> dict[str, Any]:
     now = datetime.now(UTC)
     with db.transaction() as conn:
-        sessions = conn.execute(
-            "select count(*) from app.interview_sessions"
-            " where (created_at at time zone 'America/Los_Angeles')::date = %s",
-            (pacific_day(now),),
-        ).fetchone()
+        sessions = sessions_today(conn, now)
         calls = conn.execute(
             "select app.llm_calls_today(), app.llm_daily_cap()"
         ).fetchone()
-    assert sessions is not None and calls is not None
+    assert calls is not None
     return {
-        "sessions_today": sessions[0],
+        "sessions_today": sessions,
         "sessions_limit": config.SESSIONS_PER_DAY,
         "llm_calls_today": calls[0],
         "llm_calls_limit": calls[1],

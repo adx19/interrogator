@@ -219,3 +219,17 @@ def test_route_guard_covers_the_new_routes() -> None:
         "/sessions/{session_id}/report",
         "/usage",
     } <= paths
+
+
+def test_cors_allows_patch_for_preferences(client: TestClient) -> None:
+    response = client.options(
+        "/me/preferences",
+        headers={
+            "Origin": ALLOWED,
+            "Access-Control-Request-Method": "PATCH",
+            "Access-Control-Request-Headers": "authorization,content-type",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "PATCH" in response.headers["access-control-allow-methods"]

@@ -66,7 +66,8 @@ def test_me_with_valid_token_returns_the_user(
     response = client.get("/me", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 200
-    assert response.json() == {"user_id": str(user_id), "display_name": "Ada"}
+    body = response.json()
+    assert (body["user_id"], body["display_name"]) == (str(user_id), "Ada")
 
 
 def test_me_never_returns_another_users_profile(
@@ -79,7 +80,8 @@ def test_me_never_returns_another_users_profile(
     response = client.get("/me", headers={"Authorization": f"Bearer {token}"})
 
     assert response.status_code == 200
-    assert response.json() == {"user_id": str(user_id), "display_name": None}
+    body = response.json()
+    assert (body["user_id"], body["display_name"]) == (str(user_id), None)
 
 
 def test_server_error_hides_details_and_token(

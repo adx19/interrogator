@@ -239,3 +239,68 @@ test("report: an abandoned session has no verdict", async ({ page }) => {
     fullPage: true,
   });
 });
+
+test("bug fix: Edit, Your changes with the diff, Reset, and Submit fix", async ({
+  page,
+}) => {
+  await fakeBackends(page);
+  await page.goto("/interviews/s-bugfix");
+  const editor = page.getByLabel("Code editor for app/limits.py");
+  await expect(page.getByText("No changes yet")).toBeVisible();
+
+  await editor.fill(
+    "def can_create(today, total):\n    if today <= 5:\n        return True\n    return False",
+  );
+  await expect(page.getByText("1 line changed")).toBeVisible();
+  await page.getByRole("tab", { name: "Your changes" }).click();
+
+  const region = page.getByRole("region", { name: "Your changes" });
+  await expect(region.locator('[data-type="remove"]')).toHaveCount(1);
+  await expect(region.locator('[data-type="add"]')).toHaveCount(1);
+  await expect(region.locator('[data-type="remove"]')).toContainText(
+    "if today < 5:",
+  );
+  await expect(region.locator('[data-type="add"]')).toContainText(
+    "if today <= 5:",
+  );
+  await expect(editor).toHaveCount(0);
+  // Code must read as typed: "<=" is two characters, not one "≤" glyph.
+  await expect(region).toHaveCSS("font-variant-ligatures", "none");
+  await page.screenshot({ path: `${SHOTS}/bugfix-diff.png`, fullPage: true });
+
+  await page.getByRole("button", { name: "Reset" }).click();
+  await expect(page.getByText("No changes yet")).toBeVisible();
+  await expect(region.locator('[data-type="remove"]')).toHaveCount(0);
+  await page.getByRole("tab", { name: "Edit" }).click();
+  await expect(editor).toHaveValue(/if today < 5:/);
+  await expect(editor).toHaveCSS("font-variant-ligatures", "none");
+
+  await editor.fill("def can_create(today, total):\n    return today < 5");
+  await page.getByRole("tab", { name: "Your changes" }).click();
+  const sent = page.waitForRequest(
+    (r) =>
+      r.method() === "POST" && r.url().endsWith("/sessions/s-bugfix/answers"),
+  );
+  await page.getByRole("button", { name: "Submit fix" }).click();
+  expect((await sent).postDataJSON()).toMatchObject({
+    text: "def can_create(today, total):\n    return today < 5",
+  });
+});
+
+test("bug fix: deleting all the code shows it removed and Submit fix is off", async ({
+  page,
+}) => {
+  await fakeBackends(page);
+  await page.goto("/interviews/s-bugfix");
+
+  await page.getByLabel("Code editor for app/limits.py").fill("");
+  await page.getByRole("tab", { name: "Your changes" }).click();
+
+  await expect(page.getByText("4 lines changed")).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "Your changes" })
+      .locator('[data-type="remove"]'),
+  ).toHaveCount(4);
+  await expect(page.getByRole("button", { name: "Submit fix" })).toBeDisabled();
+});

@@ -27,7 +27,7 @@ export function InterviewPicker({
   const [level, setLevel] = useState<Level | null>(null);
 
   return (
-    <div className="flex flex-col gap-8 p-5">
+    <div className="flex flex-col gap-8">
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-md font-semibold">
           Which role are you interviewing for?

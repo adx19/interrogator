@@ -9,7 +9,7 @@ import { ApiError } from "../lib/apiClient";
 import type { Project } from "../lib/pipeline";
 import type { Level, Question, Role, SessionSummary } from "../lib/sessions";
 import { InterviewPicker } from "./InterviewPicker";
-import { ErrorCard, Skeleton } from "./States";
+import { ErrorCard, PageBody, Skeleton } from "./States";
 import { TopBar } from "./TopBar";
 
 type Usage = { sessions_today: number; sessions_limit: number };
@@ -81,11 +81,11 @@ export function StartInterviewPage() {
       <>
         <TopBar title="Start interview" />
         <ErrorCard message="Choose a ready project first, then start the interview from it." />
-        <div className="px-5">
-          <Link href="/projects" className="btn-secondary">
+        <PageBody>
+          <Link href="/projects" className="btn-secondary w-fit">
             Go to projects
           </Link>
-        </div>
+        </PageBody>
       </>
     );
 
@@ -99,42 +99,44 @@ export function StartInterviewPage() {
         title="Start interview"
         breadcrumb={<p className="text-sm text-muted">{project?.name ?? ""}</p>}
       />
-      {limitReached && (
-        <div role="alert" className="notice m-5 mb-0">
-          <p className="font-semibold">
-            You&apos;ve used today&apos;s 2 sessions
-          </p>
-          <p>
-            {error?.code === "session_limit"
-              ? error.message
-              : "New sessions open again at midnight Pacific time."}
-          </p>
-          {lastReport && (
-            <Link
-              href={`/interviews/${lastReport}/report`}
-              className="btn-secondary w-fit"
-            >
-              Review last report
-            </Link>
-          )}
-        </div>
-      )}
-      {error && error.code !== "session_limit" && (
-        <ErrorCard message={error.message} />
-      )}
-      {!project || !usage ? (
-        !error && <Skeleton rows={6} />
-      ) : (
-        <InterviewPicker
-          sessionsLeft={Math.max(
-            0,
-            usage.sessions_limit - usage.sessions_today,
-          )}
-          busy={busy || project.status !== "ready"}
-          onStart={start}
-          onBack={() => router.push("/projects")}
-        />
-      )}
+      <PageBody>
+        {limitReached && (
+          <div role="alert" className="notice">
+            <p className="font-semibold">
+              You&apos;ve used today&apos;s 2 sessions
+            </p>
+            <p>
+              {error?.code === "session_limit"
+                ? error.message
+                : "New sessions open again at midnight Pacific time."}
+            </p>
+            {lastReport && (
+              <Link
+                href={`/interviews/${lastReport}/report`}
+                className="btn-secondary w-fit"
+              >
+                Review last report
+              </Link>
+            )}
+          </div>
+        )}
+        {error && error.code !== "session_limit" && (
+          <ErrorCard message={error.message} inline />
+        )}
+        {!project || !usage ? (
+          !error && <Skeleton rows={6} />
+        ) : (
+          <InterviewPicker
+            sessionsLeft={Math.max(
+              0,
+              usage.sessions_limit - usage.sessions_today,
+            )}
+            busy={busy || project.status !== "ready"}
+            onStart={start}
+            onBack={() => router.push("/projects")}
+          />
+        )}
+      </PageBody>
     </>
   );
 }

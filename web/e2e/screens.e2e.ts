@@ -213,3 +213,62 @@ test("the interview room uses dark values for every colour, even on a light page
     "rgb(155, 164, 172)",
   );
 });
+
+// Every page that uses the title bar keeps its title, its content and its right-hand action
+// in one container: the same left edge, and the action on the same right edge as the content.
+const edges = async (locator: ReturnType<Page["locator"]>) => {
+  const box = (await locator.first().boundingBox())!;
+  return { left: Math.round(box.x), right: Math.round(box.x + box.width) };
+};
+
+const PAGES: {
+  name: string;
+  path: string;
+  content: (page: Page) => ReturnType<Page["locator"]>;
+  action?: (page: Page) => ReturnType<Page["locator"]>;
+}[] = [
+  {
+    name: "ingestion",
+    path: "/projects/p-embedding",
+    content: (page) => page.getByRole("list", { name: "Ingestion steps" }),
+    action: (page) => page.getByRole("button", { name: "Delete project" }),
+  },
+  {
+    name: "projects",
+    path: "/projects",
+    content: (page) => page.locator("main ul").first(),
+    action: (page) => page.getByRole("button", { name: "+ New project" }),
+  },
+  {
+    name: "start interview",
+    path: "/interviews/new?project=p-ready",
+    content: (page) => page.getByRole("group", { name: /Which role/ }),
+  },
+  {
+    name: "interviews",
+    path: "/interviews",
+    content: (page) => page.locator("main ul, main ol, main table").first(),
+  },
+  {
+    name: "usage",
+    path: "/usage",
+    content: (page) => page.locator("main h2").first(),
+  },
+  {
+    name: "report",
+    path: "/interviews/s-done/report",
+    content: (page) => page.getByRole("region", { name: "Predicted outcome" }),
+  },
+];
+
+for (const { name, path, content, action } of PAGES) {
+  test(`layout: ${name} shares one left edge`, async ({ page }) => {
+    await signIn(page);
+    await fakeBackends(page);
+    await page.goto(path);
+    const title = await edges(page.getByRole("heading", { level: 1 }));
+    const body = await edges(content(page));
+    expect(body.left).toBe(title.left);
+    if (action) expect((await edges(action(page))).right).toBe(body.right);
+  });
+}

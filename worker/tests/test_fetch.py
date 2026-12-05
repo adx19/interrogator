@@ -162,3 +162,25 @@ def test_unsafe_storage_path_is_never_requested(
     with pytest.raises(IngestError):
         download_upload(path, tmp_path / "source.zip")
     assert fake.requests == []
+
+
+def test_a_failed_download_logs_why_without_the_url_path(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    import ssl
+
+    def untrusted(request: urllib.request.Request) -> IO[bytes]:
+        raise urllib.error.URLError(
+            ssl.SSLCertVerificationError("certificate verify failed")
+        )
+
+    monkeypatch.setattr(fetch, "open_url", untrusted)
+
+    with caplog.at_level("WARNING"), pytest.raises(IngestError):
+        latest_sha(REPO)
+
+    log = caplog.text
+    assert "api.github.com" in log
+    assert "SSLCertVerificationError" in log
+    assert "certificate" in log.lower()
+    assert "/repos/octo/hello" not in log  # paths can hold user ids; the host is enough

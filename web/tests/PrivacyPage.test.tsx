@@ -100,3 +100,13 @@ test("Home's first step makes the same promise as the data notice, no stronger",
   ).toBeTruthy();
   expect(screen.queryByText(/Keys and secrets are removed/)).toBeNull();
 });
+
+test("Home's privacy note says likely secrets, not all of them", () => {
+  render(<HomePage />);
+
+  const note = screen.getByText(/Parts of your code go to/);
+  expect(note.textContent).toContain(
+    "Likely secrets are removed first, and deleting a project deletes everything about it.",
+  );
+  expect(note.textContent).not.toContain("Secrets are stripped first");
+});

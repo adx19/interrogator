@@ -220,9 +220,9 @@ export function HomePage() {
           <div className="flex flex-wrap items-center gap-4 rounded-card bg-surface-2 px-7 py-6">
             <p className="flex-1 basis-[600px] leading-relaxed">
               <strong>Your code, your call.</strong> Parts of your code go to
-              Google&apos;s Gemini API to write and score questions. Secrets are
-              stripped first, and deleting a project deletes everything about
-              it.
+              Google&apos;s Gemini API to write and score questions. Likely
+              secrets are removed first, and deleting a project deletes
+              everything about it.
             </p>
             <Link
               href="/privacy"

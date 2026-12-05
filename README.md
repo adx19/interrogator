@@ -4,7 +4,7 @@ A user signs in, uploads a public GitHub repo or a zip of their project, picks a
 
 ## What it does, and where AI is used
 
-1. Sign in (GitHub, Google or email), then add a project: a public GitHub link or a zip. Keys, tokens and `.env` files are removed before anything is read.
+1. Sign in (GitHub, Google or email), then add a project: a public GitHub link or a zip. Files like `.env` are skipped and likely keys and tokens are removed before anything is read.
 2. A worker splits the code into sections and stores them with embeddings (a small local model, no AI service involved), and makes one bug-fix task per level by deterministic code changes, no AI.
 3. Pick a role and a level, read the briefing, and sit the interview: 8 questions about your own files, then one bug fix. A weak answer gets a follow-up on the same code.
 4. Each answer is scored on four dimensions with a reason and a quote. The verdict (Pass, Waitlist or Fail) is computed by code from the saved scores, and the report says what would move it to Pass.

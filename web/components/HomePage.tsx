@@ -8,7 +8,7 @@ import { SiteFooter } from "./SiteFooter";
 const STEPS: { title: string; text: string; icon: ReactNode }[] = [
   {
     title: "Upload your project",
-    text: "A public GitHub link or a zip. Keys and secrets are removed before anything is read.",
+    text: "A public GitHub link or a zip. Likely keys and tokens are removed before anything is read.",
     icon: <path d="M14 18V6M9 11l5-5 5 5M6 22h16" />,
   },
   {

@@ -110,6 +110,7 @@ export function ReportView({
           <VerdictBanner
             verdict={report.verdict}
             reason={report.verdict_reason}
+            toPass={report.to_pass}
             aside={<Donut percent={report.overall} />}
           />
         )

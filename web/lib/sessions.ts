@@ -97,6 +97,7 @@ export type Report = {
   verdict: Verdict | null;
   verdict_reason: string | null;
   bugfix: number | null;
+  to_pass: string | null; // what would move a Fail or Waitlist to Pass
 };
 
 export type Question = {

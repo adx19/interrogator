@@ -6,7 +6,7 @@ import { SiteFooter } from "./SiteFooter";
 const SECTIONS = [
   {
     title: "What goes to Google",
-    text: "Parts of your code, your answers and your bug fix are sent to Google's Gemini API, which writes the questions and scores your answers. Keys, tokens and .env files are removed first. Only add code you are allowed to share.",
+    text: "Parts of your code, your answers and your bug fix are sent to Google's Gemini API, which writes the questions and scores your answers. Files like .env are skipped and likely keys and tokens are removed first, but don't add code that contains secrets. Only add code you are allowed to share.",
   },
   {
     title: "What is kept",

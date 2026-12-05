@@ -30,13 +30,18 @@ test("the notice has a title and short sections", () => {
   }
 });
 
-test("it says plainly that code goes to Gemini and that secrets are removed first", () => {
+test("it says plainly that code goes to Gemini, and does not promise every secret is removed", () => {
   render(<PrivacyPage />);
 
   expect(screen.getByText(/Google's Gemini API/)).toBeTruthy();
   expect(
-    screen.getByText(/Keys, tokens and \.env files are removed first/),
+    screen.getByText(
+      /Files like \.env are skipped and likely keys and tokens are removed first, but don't add code that contains secrets\./,
+    ),
   ).toBeTruthy();
+  expect(
+    screen.queryByText(/Keys, tokens and \.env files are removed first/),
+  ).toBeNull();
 });
 
 test("it says account data is removed later, when the worker next runs", () => {

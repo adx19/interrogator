@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unused-expressions -- this script reports with `ok ? pass() : fail()` lines */
 // A smoke test of the deployed site, for after a deploy: node scripts/liveSmoke.mjs <site URL>
 // (with PLAYWRIGHT_BROWSERS_PATH=0). It only opens public pages, signs in nowhere and writes
 // nothing: each page must load styled, without console errors, and the API its code points

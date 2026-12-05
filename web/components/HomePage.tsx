@@ -97,7 +97,7 @@ export function HomePage() {
 
       <main>
         <section className="mx-auto flex max-w-[1200px] flex-wrap items-center gap-14 px-4 pt-16 pb-14 md:px-12">
-          <div className="flex flex-1 basis-[480px] flex-col gap-5">
+          <div className="flex min-w-0 flex-1 basis-[480px] flex-col gap-5">
             <p className="font-medium text-accent">
               Mock interviews about the code you built
             </p>
@@ -131,13 +131,13 @@ export function HomePage() {
 
           <div
             aria-label="Example question"
-            className="theme-dark flex flex-1 basis-[460px] flex-col gap-4 rounded-card bg-bg p-7 text-text shadow-2xl"
+            className="theme-dark flex min-w-0 flex-1 basis-[460px] flex-col gap-4 rounded-card bg-bg p-7 text-text shadow-2xl"
           >
             <div className="flex justify-between text-[13px] text-muted">
               <span>Backend · Junior</span>
               <span>Question 3 of 8</span>
             </div>
-            <p className="font-heading text-[23px] leading-snug font-medium">
+            <p className="font-heading text-[23px] leading-snug font-medium [overflow-wrap:anywhere]">
               Why does{" "}
               <code className="font-mono text-xl text-accent">
                 create_project

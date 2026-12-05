@@ -28,6 +28,23 @@ const PAGES = [
   ["bug fix", "/interviews/s-bugfix", true],
 ] as const;
 
+/** Elements that stick out past the right edge of the screen, as "tag.classes (right edge)". */
+async function stickingOut(page: Page, width: number): Promise<string[]> {
+  return page.evaluate((limit) => {
+    const out: string[] = [];
+    for (const el of document.body.querySelectorAll<HTMLElement>("*")) {
+      const box = el.getBoundingClientRect();
+      if (box.width === 0 || el.closest("dialog:not([open]), [hidden]"))
+        continue;
+      if (box.right > limit + 0.01)
+        out.push(
+          `${el.tagName.toLowerCase()}.${String(el.className).slice(0, 60)} (${box.right.toFixed(2)})`,
+        );
+    }
+    return out.slice(0, 8);
+  }, width);
+}
+
 /** Controls that are visible but shorter than 40 px, as "name (height)". */
 async function shortControls(page: Page): Promise<string[]> {
   return page.evaluate(() => {
@@ -70,7 +87,10 @@ for (const [size, width, height] of SIZES) {
       const scrollWidth = await page.evaluate(
         () => document.documentElement.scrollWidth,
       );
-      expect(scrollWidth, "sideways scrolling").toBeLessThanOrEqual(width);
+      expect(
+        scrollWidth,
+        `sideways scrolling: ${(await stickingOut(page, width)).join(" ; ")}`,
+      ).toBeLessThanOrEqual(width);
       expect(await shortControls(page), "controls under 40 px").toEqual([]);
     });
   }

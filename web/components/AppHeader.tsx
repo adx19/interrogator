@@ -59,7 +59,7 @@ export function AppHeader() {
 
   return (
     <header className="flex flex-wrap items-center gap-x-6 gap-y-2 border-b border-border bg-surface px-4 py-2 md:px-8">
-      <Link href="/projects" className="flex min-h-11 items-center gap-2.5">
+      <Link href="/" className="flex min-h-11 items-center gap-2.5">
         <Logo />
       </Link>
       <nav aria-label="Main">

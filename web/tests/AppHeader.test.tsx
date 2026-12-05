@@ -67,6 +67,12 @@ test("the top nav links only Projects until the other pages are on show", () => 
   expect(names).toEqual(["Projects"]);
 });
 
+test("the logo and name link to Home, which sends signed-in users on to Projects", () => {
+  render(<AppHeader />);
+  const logo = screen.getByRole("link", { name: "Interrogator" });
+  expect(logo.getAttribute("href")).toBe("/");
+});
+
 test("the current page is marked", () => {
   pathname = "/projects/abc";
   render(<AppHeader />);

@@ -54,3 +54,29 @@ test("the shell and Home follow a saved theme", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.screenshot({ path: `${SHOTS}/home-light.png`, fullPage: true });
 });
+
+test("the logo on the sign-in page leads to Home for a signed-out visitor", async ({
+  page,
+}) => {
+  await fakeBackends(page);
+  await page.goto("/signin");
+
+  await page.getByRole("link", { name: "Interrogator" }).click();
+
+  await expect(page).toHaveURL(/\/$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: /Sit the interview/ }),
+  ).toBeVisible();
+});
+
+test("the logo in the top bar goes to Home, which sends a signed-in user to Projects", async ({
+  page,
+}) => {
+  await signIn(page);
+  await fakeBackends(page);
+  await page.goto("/profile");
+
+  await page.getByRole("link", { name: "Interrogator" }).click();
+
+  await expect(page).toHaveURL(/\/projects$/);
+});

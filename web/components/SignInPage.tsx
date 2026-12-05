@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
 
 import { getSupabase } from "../lib/supabase";
+import { Logo } from "./Logo";
 
 type Provider = "github" | "google";
 
@@ -91,25 +93,9 @@ export function SignInPage() {
   return (
     <main className="flex min-h-dvh items-center justify-center p-4">
       <div className="card flex w-full max-w-[400px] flex-col gap-5 p-6">
-        <div className="flex items-center gap-2 font-semibold">
-          <svg width="24" height="24" viewBox="0 0 20 20" aria-hidden="true">
-            <rect
-              x="1"
-              y="1"
-              width="18"
-              height="18"
-              rx="5"
-              fill="var(--accent)"
-            />
-            <path
-              d="M6 7h8M6 10h5M6 13h7"
-              stroke="#ffffff"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-          </svg>
-          Interrogator
-        </div>
+        <Link href="/" className="flex min-h-11 w-fit items-center gap-2.5">
+          <Logo />
+        </Link>
         <div className="flex flex-col gap-2">
           <h1 className="text-lg font-semibold">Sign in to Interrogator</h1>
           <p className="text-muted">

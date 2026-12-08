@@ -10,7 +10,8 @@ if (!existsSync(".next/BUILD_ID"))
 // Browser tests: every page with the API and Supabase faked by route interception.
 // Browsers live inside node_modules (PLAYWRIGHT_BROWSERS_PATH=0, set by the scripts).
 const PORT = 3100;
-const CROSS_BROWSER = /(smoke|home|theme|clickable|session|profile)\.e2e\.ts$/;
+const CROSS_BROWSER =
+  /(smoke|home|theme|clickable|session|profile|voice|share)\.e2e\.ts$/;
 
 export default defineConfig({
   testDir: "e2e",

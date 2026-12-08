@@ -1,8 +1,10 @@
 """Sharing a finished report by link.
 
 The owner makes and revokes a share with the normal signed-in routes. Anyone with the link
-reads it through GET /shared/{token}: no sign-in, a rate limit per address, and only what
-app.shared_report returns. The token is 32 random bytes; only its SHA-256 is stored.
+reads it through GET /shared with the token in the X-Share-Token header, never in a URL,
+so no request log of ours or the host's holds it: no sign-in, a rate limit per address, and
+only what app.shared_report returns. The token is 32 random bytes; only its SHA-256 is
+stored.
 """
 
 import hashlib
@@ -17,7 +19,7 @@ from typing import Annotated, Any
 import psycopg
 from core.interview.session import UserDB, summarise
 from core.interview.verdict import pass_line
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Header, Request, Response
 from fastapi.responses import JSONResponse
 
 from api.database import read_shared_report, user_session
@@ -188,14 +190,22 @@ def _public(data: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-@router.get("/shared/{token}")
-def get_shared_report(token: str, request: Request) -> Response:
-    """Public: no sign-in. Unknown, malformed and revoked links all give the same 404."""
+@router.get("/shared")
+def get_shared_report(
+    request: Request,
+    token: Annotated[str | None, Header(alias="X-Share-Token")] = None,
+) -> Response:
+    """Public: no sign-in. A missing, unknown, malformed or revoked token all give the
+    same 404."""
     if not LIMITER.allow(_client_address(request)):
         raise ApiError(
             429, "rate_limited", "Too many requests. Wait a minute and try again."
         )
-    data = read_shared_report(_digest(token)) if _TOKEN.fullmatch(token) else None
+    data = (
+        read_shared_report(_digest(token))
+        if token is not None and _TOKEN.fullmatch(token)
+        else None
+    )
     if data is None:
         raise _NOT_FOUND
     return JSONResponse(_public(data), headers={"X-Robots-Tag": "noindex"})

@@ -129,7 +129,7 @@ def all_routes(routes: list[Any]) -> Iterator[APIRoute]:
 
 # The only routes that need no token: the health check and the shared report, which is
 # reached by an unguessable link and is rate limited (api/shares.py).
-PUBLIC_ROUTES = {"/health", "/shared/{token}"}
+PUBLIC_ROUTES = {"/health", "/shared"}
 
 
 def test_every_route_except_the_public_ones_requires_auth() -> None:
@@ -141,5 +141,5 @@ def test_every_route_except_the_public_ones_requires_auth() -> None:
         and require_user not in _calls(route.dependant)
     ]
 
-    assert {route.path for route in routes} >= {"/health", "/me", "/shared/{token}"}
+    assert {route.path for route in routes} >= {"/health", "/me", "/shared"}
     assert unguarded == []

@@ -4,6 +4,7 @@ import json
 import re
 import uuid
 from collections.abc import Iterator
+from typing import Any
 
 import psycopg
 import pytest
@@ -60,6 +61,11 @@ def finished(client: TestClient, database_url: str, user: uuid.UUID) -> str:
             headers=auth(user),
         ).json()["question"]
     return str(sid)
+
+
+def shared(client: TestClient, token: str, **headers: str) -> Any:
+    """The public read: the token goes in a header, never in the URL."""
+    return client.get("/shared", headers={"X-Share-Token": token, **headers})
 
 
 def make_share(client: TestClient, user: uuid.UUID, sid: str) -> str:
@@ -135,7 +141,7 @@ def test_another_user_cannot_create_see_or_revoke_my_share(
     revoked = client.delete(f"/sessions/{sid}/share", headers=auth(other))
     assert seen.status_code == 404
     assert revoked.status_code == 404
-    assert client.get(f"/shared/{token}").status_code == 200  # still live
+    assert shared(client, token).status_code == 200  # still live
 
 
 def test_revoking_stops_the_link_at_once_and_a_new_link_is_new(
@@ -144,11 +150,11 @@ def test_revoking_stops_the_link_at_once_and_a_new_link_is_new(
     user = add_user(database_url)
     sid = finished(client, database_url, user)
     old = make_share(client, user, sid)
-    assert client.get(f"/shared/{old}").status_code == 200
+    assert shared(client, old).status_code == 200
 
     revoked = client.delete(f"/sessions/{sid}/share", headers=auth(user))
     assert revoked.status_code == 204
-    assert client.get(f"/shared/{old}").status_code == 404
+    assert shared(client, old).status_code == 404
     assert (
         client.delete(f"/sessions/{sid}/share", headers=auth(user)).status_code == 404
     )
@@ -158,8 +164,8 @@ def test_revoking_stops_the_link_at_once_and_a_new_link_is_new(
 
     new = make_share(client, user, sid)
     assert new != old
-    assert client.get(f"/shared/{new}").status_code == 200
-    assert client.get(f"/shared/{old}").status_code == 404
+    assert shared(client, new).status_code == 200
+    assert shared(client, old).status_code == 404
 
 
 def test_unknown_malformed_and_revoked_links_all_answer_the_same(
@@ -171,13 +177,55 @@ def test_unknown_malformed_and_revoked_links_all_answer_the_same(
     client.delete(f"/sessions/{sid}/share", headers=auth(user))
 
     answers = [
-        client.get(f"/shared/{token}")
+        shared(client, token)
         for token in (revoked, "A" * 43, "short", "x" * 500, "has space%20here")
     ]
 
     for response in answers:
         assert response.status_code == 404
         assert response.json() == NOT_FOUND
+
+
+def test_a_token_in_the_url_is_never_accepted(
+    client: TestClient, database_url: str, llm: FakeLLM
+) -> None:
+    user = add_user(database_url)
+    sid = finished(client, database_url, user)
+    token = make_share(client, user, sid)
+
+    by_path = client.get(f"/shared/{token}")
+    by_path_with_header = client.get(
+        f"/shared/{token}", headers={"X-Share-Token": token}
+    )
+    by_query = client.get("/shared", params={"token": token})
+
+    for response in (by_path, by_path_with_header, by_query):
+        assert response.status_code == 404
+        assert "role" not in response.json()  # no report in any of them
+    assert shared(client, token).status_code == 200  # only the header works
+
+
+def test_a_missing_token_header_answers_like_an_unknown_token(
+    client: TestClient, database_url: str, llm: FakeLLM
+) -> None:
+    missing = client.get("/shared")
+
+    assert missing.status_code == 404
+    assert missing.json() == NOT_FOUND
+
+
+def test_cors_lets_the_page_send_the_share_token_header(client: TestClient) -> None:
+    response = client.options(
+        "/shared",
+        headers={
+            "Origin": "https://interrogator.example",
+            "Access-Control-Request-Method": "GET",
+            "Access-Control-Request-Headers": "x-share-token",
+        },
+    )
+
+    assert response.status_code == 200
+    assert "x-share-token" in response.headers["access-control-allow-headers"].lower()
 
 
 def test_the_public_report_needs_no_sign_in_and_has_only_the_listed_fields(
@@ -187,7 +235,7 @@ def test_the_public_report_needs_no_sign_in_and_has_only_the_listed_fields(
     sid = finished(client, database_url, user)
     token = make_share(client, user, sid)
 
-    response = client.get(f"/shared/{token}")  # no Authorization header
+    response = shared(client, token)  # no Authorization header
 
     assert response.status_code == 200
     assert response.headers["x-robots-tag"] == "noindex"
@@ -216,7 +264,7 @@ def test_the_public_report_holds_nothing_private(
         ).fetchone()
         assert project is not None
 
-    text = client.get(f"/shared/{token}").text
+    text = shared(client, token).text
 
     for forbidden in (
         FIX,  # the expected fix
@@ -253,7 +301,7 @@ def test_the_public_numbers_match_the_owners_report(
     token = make_share(client, user, sid)
 
     mine = client.get(f"/sessions/{sid}/report", headers=auth(user)).json()
-    public = client.get(f"/shared/{token}").json()
+    public = shared(client, token).json()
 
     for key in ("overall", "topics", "dimensions", "bugfix", "verdict", "to_pass"):
         assert public[key] == mine[key], key
@@ -281,25 +329,21 @@ def test_deleting_the_project_ends_the_link(
     deleted = client.delete(f"/projects/{project[0]}", headers=auth(user))
 
     assert deleted.status_code == 204
-    assert client.get(f"/shared/{token}").status_code == 404
+    assert shared(client, token).status_code == 404
 
 
 def test_the_public_route_is_rate_limited_per_address(
     client: TestClient, database_url: str, llm: FakeLLM
 ) -> None:
     def hit(ip: str) -> int:
-        return client.get(
-            f"/shared/{'A' * 43}", headers={"X-Forwarded-For": ip}
-        ).status_code
+        return int(shared(client, "A" * 43, **{"X-Forwarded-For": ip}).status_code)
 
     codes = [hit("203.0.113.7") for _ in range(shares.PER_MINUTE + 1)]
 
     assert codes[: shares.PER_MINUTE] == [404] * shares.PER_MINUTE
     assert codes[-1] == 429
     assert hit("203.0.113.8") == 404  # another address is not affected
-    limited = client.get(
-        f"/shared/{'A' * 43}", headers={"X-Forwarded-For": "203.0.113.7"}
-    )
+    limited = shared(client, "A" * 43, **{"X-Forwarded-For": "203.0.113.7"})
     assert limited.json()["code"] == "rate_limited"
     assert "Traceback" not in limited.text
 
@@ -309,13 +353,8 @@ def test_a_forged_forwarded_address_cannot_dodge_the_limit(
 ) -> None:
     # The proxy adds the real address last; whatever the client puts first is ignored.
     for n in range(shares.PER_MINUTE):
-        client.get(
-            f"/shared/{'A' * 43}",
-            headers={"X-Forwarded-For": f"10.0.0.{n}, 203.0.113.9"},
-        )
+        shared(client, "A" * 43, **{"X-Forwarded-For": f"10.0.0.{n}, 203.0.113.9"})
 
-    last = client.get(
-        f"/shared/{'A' * 43}", headers={"X-Forwarded-For": "10.9.9.9, 203.0.113.9"}
-    )
+    last = shared(client, "A" * 43, **{"X-Forwarded-For": "10.9.9.9, 203.0.113.9"})
 
     assert last.status_code == 429

@@ -289,6 +289,53 @@ def test_urllib_transport_returns_error_statuses(
     assert headers["retry-after"] == "3"
 
 
+def unreachable() -> tuple[int, dict[str, str], bytes]:
+    """What urllib_transport returns for a timeout or a dropped connection."""
+    return gemini.NO_REPLY, {}, b""
+
+
+@pytest.mark.parametrize("failure", [TimeoutError, ConnectionResetError])
+def test_a_timeout_or_dropped_connection_is_not_an_http_status(
+    monkeypatch: pytest.MonkeyPatch, failure: type[OSError]
+) -> None:
+    def hangs(*args: Any, **kwargs: Any) -> Any:
+        raise failure("read timed out")
+
+    monkeypatch.setattr(gemini._opener, "open", hangs)
+
+    status, headers, body = gemini.urllib_transport(
+        "https://example.invalid", {}, b"{}", 30
+    )
+
+    assert (status, headers, body) == (gemini.NO_REPLY, {}, b"")
+
+
+def test_a_timeout_then_success_is_retried() -> None:
+    transport = FakeTransport(unreachable(), reply({"score": 3, "reason": "ok"}))
+    clock = Clock()
+    consumed: list[int] = []
+
+    result = client(transport, clock, consumed).generate_json("s", "u", Verdict)
+
+    assert result.score == 3
+    assert clock.sleeps == [gemini.BACKOFF_SECONDS[0]]
+    assert len(consumed) == 2
+
+
+def test_two_timeouts_in_a_row_say_busy_not_could_not_continue() -> None:
+    # A model under heavy load can hold a request past the timeout. That is "busy, try
+    # again", the same as a 503; only one retry, so the person waits about a minute at most.
+    transport = FakeTransport(
+        unreachable(), unreachable(), reply({"score": 1, "reason": "r"})
+    )
+
+    with pytest.raises(LLMBusyError) as caught:
+        client(transport).generate_json("s", "u", Verdict)
+
+    assert str(caught.value) == BUSY_MESSAGE
+    assert len(transport.requests) == 2
+
+
 @live
 def test_live_gemini_smoke() -> None:
     """One real call, local only: CI has no key."""

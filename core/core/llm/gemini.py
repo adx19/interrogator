@@ -23,6 +23,8 @@ TIMEOUT_SECONDS = 30
 BACKOFF_SECONDS = (2.0, 4.0)  # waits before the two retries
 MAX_WAIT_SECONDS = 10.0  # a longer Retry-After gives up at once
 RETRY_STATUSES = (429, 503)
+NO_REPLY = 0  # the "status" of a timeout or a dropped connection
+MAX_NO_REPLY = 2  # tries before giving up on a model that does not answer
 
 Transport = Callable[
     [str, dict[str, str], bytes, float], tuple[int, dict[str, str], bytes]
@@ -49,10 +51,9 @@ def urllib_transport(
         with exc:
             return exc.code, _lower(exc.headers.items() if exc.headers else []), b""
     except OSError:  # URLError, timeouts and dropped connections
-        pass
-    # Raised outside the except block so the original error (which may show the request
-    # headers, key included) is not kept as __context__.
-    raise LLMError("Could not reach Gemini.")
+        # Not re-raised, so the original error (which may show the request headers, key
+        # included) is not kept anywhere. The caller treats it like a busy model.
+        return NO_REPLY, {}, b""
 
 
 def _lower(items: Iterable[tuple[str, str]]) -> dict[str, str]:
@@ -87,6 +88,7 @@ class GeminiClient:
         headers = {"Content-Type": "application/json", "x-goog-api-key": self._api_key}
         url = API_URL.format(model=MODEL_ID)
 
+        no_replies = 0
         for attempt in range(len(BACKOFF_SECONDS) + 1):
             self._consume()
             status, reply_headers, reply = self._transport(
@@ -94,7 +96,13 @@ class GeminiClient:
             )
             if status == 200:
                 return _parse(reply, response_schema)
-            if status not in RETRY_STATUSES:
+            if status == NO_REPLY:
+                # An overloaded model can hold a request past the timeout: that is "busy",
+                # not a permanent failure. Each try can take the whole timeout, so retry once.
+                no_replies += 1
+                if no_replies >= MAX_NO_REPLY:
+                    break
+            elif status not in RETRY_STATUSES:
                 raise LLMError(f"Gemini returned HTTP {status}.")
             if attempt == len(BACKOFF_SECONDS):
                 break

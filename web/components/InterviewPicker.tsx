@@ -250,7 +250,7 @@ export function InterviewPicker({
             <VoiceSwitch />
             <p className="min-w-0 flex-1 basis-60 text-sm text-muted">
               Questions are read aloud with your browser&apos;s own voices. You
-              still type your answers. Off unless you turn it on.
+              can type your answers or record them. Off unless you turn it on.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3.5">

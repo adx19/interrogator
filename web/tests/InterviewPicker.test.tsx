@@ -183,3 +183,19 @@ test("no interviews left, or busy, stops Enter the interview", () => {
     ).toBe(true);
   }
 });
+
+test("the Voice mode line on the briefing says answers can be typed or spoken", () => {
+  show({ defaultRole: "backend", defaultLevel: "mid" });
+  fireEvent.click(next());
+  fireEvent.click(next());
+
+  const text = screen.getByLabelText("Voice mode").closest("div")?.parentElement
+    ?.textContent as string;
+
+  expect(text).toContain(
+    "Questions are read aloud with your browser's own voices.",
+  );
+  expect(text).toContain("You can type your answers or record them");
+  expect(text).not.toContain("still type");
+  expect(text).toContain("Off unless you turn it on.");
+});

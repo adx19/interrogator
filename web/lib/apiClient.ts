@@ -22,6 +22,7 @@ type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
+  headers?: Record<string, string>;
 };
 
 const MONTHS = [
@@ -96,6 +97,8 @@ export function createApiClient({
     if (token) headers.set("Authorization", `Bearer ${token}`);
     if (options.body !== undefined)
       headers.set("Content-Type", "application/json");
+    for (const [name, value] of Object.entries(options.headers ?? {}))
+      headers.set(name, value);
     let response: Response;
     try {
       response = await (fetcher ?? fetch)(`${base}${path}`, {

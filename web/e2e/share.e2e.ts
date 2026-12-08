@@ -22,7 +22,7 @@ test("the owner makes a link, sees it once, and turns it off", async ({
 
   await page.getByRole("button", { name: "Share" }).click();
   const link = page.getByLabel("Share link");
-  await expect(link).toHaveValue(new RegExp(`/r/${SHARE_TOKEN}$`));
+  await expect(link).toHaveValue(new RegExp(`/r#${SHARE_TOKEN}$`));
   await page.screenshot({ path: `${SHOTS}/share-link.png` });
 
   await page.reload();
@@ -47,7 +47,7 @@ test("a signed-out visitor reads the shared report in the light theme, with no a
 }) => {
   await page.emulateMedia({ colorScheme: "dark" }); // the visitor's system is dark
   await fakeBackends(page); // no sign-in
-  const response = await page.goto(`/r/${SHARE_TOKEN}`);
+  const response = await page.goto(`/r#${SHARE_TOKEN}`);
 
   expect(response?.headers()["x-robots-tag"]).toBe("noindex, nofollow");
   expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
@@ -68,10 +68,23 @@ test("a signed-out visitor reads the shared report in the light theme, with no a
   await page.screenshot({ path: `${SHOTS}/shared-report.png`, fullPage: true });
 });
 
+test("the token never reaches a server address: the page asks for /shared with a header", async ({
+  page,
+}) => {
+  await fakeBackends(page);
+  const requests: string[] = [];
+  page.on("request", (request) => requests.push(request.url()));
+  await page.goto(`/r#${SHARE_TOKEN}`);
+  await expect(page.getByText("Waitlist", { exact: true })).toBeVisible(); // loaded
+
+  expect(requests.filter((url) => url.includes(SHARE_TOKEN))).toEqual([]);
+  expect(requests.some((url) => url.endsWith("/shared"))).toBe(true);
+});
+
 test("a turned off link says so plainly", async ({ page }) => {
   allowConsoleError(/status of 404/);
   await fakeBackends(page);
-  await page.goto(`/r/${"x".repeat(43)}`);
+  await page.goto(`/r#${"x".repeat(43)}`);
 
   await expect(
     page.getByText("This link does not exist or was turned off."),

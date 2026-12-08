@@ -8,7 +8,7 @@ test("next dev does not write extra rules files", () => {
 
 test("a shared report page is noindex and sends no referrer", async () => {
   const rules = await nextConfig.headers?.();
-  const shared = rules?.find((rule) => rule.source === "/r/:token");
+  const shared = rules?.find((rule) => rule.source === "/r");
   const headers = Object.fromEntries(
     (shared?.headers ?? []).map((h) => [h.key, h.value]),
   );

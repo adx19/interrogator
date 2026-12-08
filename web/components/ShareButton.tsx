@@ -48,7 +48,7 @@ export function ShareButton({ sessionId }: { sessionId: string }) {
         },
       );
       setActive(true);
-      if (made.token) setLink(`${window.location.origin}/r/${made.token}`);
+      if (made.token) setLink(`${window.location.origin}/r#${made.token}`);
     });
 
   const turnOff = () =>
@@ -112,6 +112,10 @@ export function ShareButton({ sessionId }: { sessionId: string }) {
           </button>
         </div>
       )}
+      <p className="max-w-96 text-right text-sm text-muted">
+        Shared reports include your questions and answers, which may mention
+        file and function names from your code. The code itself is never shared.
+      </p>
       {error && (
         <p role="alert" className="text-sm text-fail">
           {error}

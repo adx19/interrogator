@@ -38,7 +38,7 @@ test("not shared yet: a Share button, then the link once it is made", async () =
   fireEvent.click(await screen.findByRole("button", { name: "Share" }));
 
   const link = (await screen.findByLabelText("Share link")) as HTMLInputElement;
-  expect(link.value).toBe(`${window.location.origin}/r/${TOKEN}`);
+  expect(link.value).toBe(`${window.location.origin}/r#${TOKEN}`);
   expect(link.readOnly).toBe(true);
   fireEvent.click(screen.getByRole("button", { name: "Copy link" }));
   expect(navigator.clipboard.writeText).toHaveBeenCalledWith(link.value);
@@ -122,4 +122,15 @@ test("when copying is refused it says so and the link stays selectable", async (
 
   await screen.findByText(/Couldn't copy/);
   screen.getByLabelText("Share link");
+});
+
+test("the dialog says what a shared report includes", async () => {
+  request.mockResolvedValue({ active: false });
+  render(<ShareButton sessionId="s1" />);
+
+  await screen.findByRole("button", { name: "Share" });
+
+  screen.getByText(
+    "Shared reports include your questions and answers, which may mention file and function names from your code. The code itself is never shared.",
+  );
 });

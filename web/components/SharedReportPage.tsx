@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { ApiError, createApiClient } from "../lib/apiClient";
@@ -35,6 +34,8 @@ function asReport(shared: SharedReport): Report {
   };
 }
 
+const NOT_FOUND = "This link does not exist or was turned off.";
+
 const longDate = (iso: string) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", {
     day: "numeric",
@@ -43,16 +44,21 @@ const longDate = (iso: string) =>
     timeZone: "UTC",
   });
 
-/** The public page for a shared report. Always light; the server and the page both say
- * noindex. */
+/** The public page for a shared report, at /r#<token>. Always light, and never indexed. */
 export function SharedReportPage() {
-  const { token } = useParams<{ token: string }>();
   const [report, setReport] = useState<SharedReport | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    publicApi
-      .request<SharedReport>(`/shared/${token}`)
+    // The token is after the # in the address, which the browser never sends anywhere:
+    // it goes to the API in a header, so no server log or URL holds it.
+    const token = window.location.hash.slice(1);
+    const loading = token
+      ? publicApi.request<SharedReport>("/shared", {
+          headers: { "X-Share-Token": token },
+        })
+      : Promise.reject(new ApiError(404, "not_found", NOT_FOUND));
+    loading
       .then(setReport)
       .catch((caught: unknown) =>
         setError(
@@ -61,7 +67,7 @@ export function SharedReportPage() {
             : "Something went wrong. Try again later.",
         ),
       );
-  }, [token]);
+  }, []);
 
   return (
     <div className="theme-light flex min-h-dvh flex-col bg-bg text-text">

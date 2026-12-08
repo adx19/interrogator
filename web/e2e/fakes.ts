@@ -445,8 +445,9 @@ export async function fakeBackends(
       shared = true;
       return reply({ token: SHARE_TOKEN }, 201);
     }
-    if (path === `/shared/${SHARE_TOKEN}`) return reply(SHARED);
-    if (path.startsWith("/shared/"))
+    if (path === "/shared") {
+      if (request.headers()["x-share-token"] === SHARE_TOKEN)
+        return reply(SHARED);
       return reply(
         {
           code: "not_found",
@@ -454,6 +455,7 @@ export async function fakeBackends(
         },
         404,
       );
+    }
     const session = path.match(/^\/sessions\/([\w-]+)(\/\w+)?$/);
     if (session) {
       const [, id, action] = session;

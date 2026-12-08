@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
     // A shared report: never indexed, and its address never sent on to another site.
     return [
       {
-        source: "/r/:token",
+        source: "/r",
         headers: [
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
           { key: "Referrer-Policy", value: "no-referrer" },

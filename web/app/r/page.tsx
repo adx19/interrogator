@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
-import { Skeleton } from "../../../components/States";
-import { SharedReportPage } from "../../../components/SharedReportPage";
+import { Skeleton } from "../../components/States";
+import { SharedReportPage } from "../../components/SharedReportPage";
 
 // Never indexed, and the link never travels onward in a Referer header.
 export const metadata: Metadata = {

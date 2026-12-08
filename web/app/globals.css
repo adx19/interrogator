@@ -2,7 +2,8 @@
 
 /* Design tokens (redesign, 5 Dec 2026). Every colour is a variable; data-theme="light|dark"
    on <html> switches them. Dark is also the value when no theme is set. A .theme-dark
-   element is dark inside a light page (Home's example card, the interview room). */
+   element is dark inside a light page (Home's example card, the interview room); a
+   .theme-light element is light inside a dark one (the shared report). */
 :root,
 :root[data-theme="dark"],
 .theme-dark {
@@ -20,7 +21,8 @@
   --fail: #f87171;
 }
 
-:root[data-theme="light"] {
+:root[data-theme="light"],
+.theme-light {
   color-scheme: light;
   --bg: #f5f6f7;
   --surface: #ffffff;
@@ -38,7 +40,8 @@
 /* Names the existing screens already use, now pointing at the tokens. They are declared
    again on .theme-dark so they resolve to the dark values there. */
 :root,
-.theme-dark {
+.theme-dark,
+.theme-light {
   --focus-bg: #0b0d0f; /* the interview room, dark in both themes */
   --raised: var(--surface-2);
   --muted: var(--text-muted);

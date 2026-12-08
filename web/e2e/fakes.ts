@@ -306,6 +306,42 @@ function liveSession() {
   };
 }
 
+export const SHARE_TOKEN = "S".repeat(43);
+const dim = (score: number) => ({ score, reason: "A reason from the judge." });
+const SHARED = {
+  role: "backend",
+  level: "mid",
+  date: "2026-12-07",
+  verdict: "waitlist",
+  verdict_reason: "Waitlist: overall score 62% is between 55% and 75%.",
+  to_pass: "To move to Pass: raise your overall score to 75% or higher.",
+  overall: 62.5,
+  topics: { api_design: 75, caching: 50 },
+  dimensions: {
+    correctness: 3,
+    specificity: 2.5,
+    trade_offs: 2,
+    failure_modes: 2.5,
+  },
+  bugfix: 25,
+  answers: [
+    {
+      position: 1,
+      kind: "standard",
+      topic: "caching",
+      question: "Why is the cache cleared on write?",
+      answer: "To keep it fresh.",
+      scores: {
+        correctness: dim(3),
+        specificity: dim(2),
+        trade_offs: dim(2),
+        failure_modes: dim(3),
+      },
+      flagged: false,
+    },
+  ],
+};
+
 export type Fakes = { projects?: object[]; sessionsToday?: number };
 
 export async function fakeBackends(
@@ -313,6 +349,7 @@ export async function fakeBackends(
   { projects = PROJECTS, sessionsToday = 1 }: Fakes = {},
 ) {
   const live = liveSession();
+  let shared = false;
   await page.route(`${SUPABASE}/**`, (route) =>
     route.fulfill({ status: 200, headers: CORS, json: {} }),
   );
@@ -397,6 +434,27 @@ export async function fakeBackends(
           complete,
         });
       }
+    }
+    if (/^\/sessions\/[\w-]+\/share$/.test(path)) {
+      if (method === "GET") return reply({ active: shared });
+      if (method === "DELETE") {
+        shared = false;
+        return route.fulfill({ status: 204, headers: CORS });
+      }
+      if (shared) return reply({ exists: true });
+      shared = true;
+      return reply({ token: SHARE_TOKEN }, 201);
+    }
+    if (path === "/shared") {
+      if (request.headers()["x-share-token"] === SHARE_TOKEN)
+        return reply(SHARED);
+      return reply(
+        {
+          code: "not_found",
+          message: "This link does not exist or was turned off.",
+        },
+        404,
+      );
     }
     const session = path.match(/^\/sessions\/([\w-]+)(\/\w+)?$/);
     if (session) {

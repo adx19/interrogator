@@ -8,6 +8,7 @@ import { api } from "../lib/api";
 import { ApiError } from "../lib/apiClient";
 import { type Report, type SessionState, roleLevel } from "../lib/sessions";
 import { ReportView } from "./ReportView";
+import { ShareButton } from "./ShareButton";
 import { ErrorCard, Skeleton } from "./States";
 import { TopBar } from "./TopBar";
 
@@ -56,7 +57,11 @@ export function ReportPage() {
 
   return (
     <>
-      <TopBar title="Report" breadcrumb={breadcrumb} />
+      <TopBar title="Report" breadcrumb={breadcrumb}>
+        {data?.report.status === "completed" && data.report.verdict && (
+          <ShareButton sessionId={id} />
+        )}
+      </TopBar>
       {error ? (
         <ErrorCard message={error} />
       ) : data ? (

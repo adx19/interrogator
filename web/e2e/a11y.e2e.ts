@@ -12,6 +12,7 @@ const PUBLIC = [
   ["home", "/"],
   ["sign in", "/signin"],
   ["data notice", "/privacy"],
+  ["shared report", `/r#${"S".repeat(43)}`],
 ] as const;
 
 const SIGNED_IN = [

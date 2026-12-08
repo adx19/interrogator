@@ -10,7 +10,7 @@ from conftest import live
 from pydantic import BaseModel
 
 from core.llm import BUSY_MESSAGE, LLMBusyError, LLMError, LLMResponseError, gemini
-from core.llm.gemini import MODEL_ID, TIMEOUT_SECONDS, GeminiClient
+from core.llm.gemini import FALLBACK_MODEL_ID, MODEL_ID, TIMEOUT_SECONDS, GeminiClient
 from core.quota import QuotaExceededError
 
 KEY = "test-key-" + "7f3a9c" * 4
@@ -168,7 +168,7 @@ def test_busy_then_success_is_retried_with_backoff(status: int) -> None:
 
 
 def test_busy_three_times_raises_busy_error() -> None:
-    transport = FakeTransport(error(429), error(503), error(429))
+    transport = FakeTransport(error(429), error(503), error(429), error(503))
     clock = Clock()
     consumed: list[int] = []
 
@@ -178,8 +178,8 @@ def test_busy_three_times_raises_busy_error() -> None:
     assert str(caught.value) == BUSY_MESSAGE
     assert BUSY_MESSAGE == "The interviewer is busy. Try again in a minute."
     assert clock.sleeps == list(gemini.BACKOFF_SECONDS)
-    assert len(transport.requests) == 3
-    assert len(consumed) == 3
+    assert len(transport.requests) == 4  # three on the primary, one on the fallback
+    assert len(consumed) == 4
 
 
 def test_retry_after_is_respected() -> None:
@@ -194,14 +194,14 @@ def test_retry_after_is_respected() -> None:
 
 
 def test_retry_after_longer_than_the_wait_limit_gives_busy_at_once() -> None:
-    transport = FakeTransport(error(503, {"retry-after": "120"}))
+    transport = FakeTransport(error(503, {"retry-after": "120"}), error(503))
     clock = Clock()
 
     with pytest.raises(LLMBusyError):
         client(transport, clock).generate_json("s", "u", Verdict)
 
     assert clock.sleeps == []
-    assert len(transport.requests) == 1
+    assert len(transport.requests) == 2  # the primary once, then the fallback once
 
 
 def test_quota_refusal_stops_before_calling_gemini() -> None:
@@ -245,7 +245,7 @@ def test_key_never_appears_in_errors_logs_or_repr(
 ) -> None:
     caplog.set_level(logging.DEBUG)
     failures = [
-        FakeTransport(error(429), error(429), error(429)),
+        FakeTransport(error(429), error(429), error(429), error(429)),
         FakeTransport(error(401)),
         FakeTransport(reply("not json")),
         FakeTransport(reply({"score": "x"})),
@@ -325,15 +325,135 @@ def test_a_timeout_then_success_is_retried() -> None:
 def test_two_timeouts_in_a_row_say_busy_not_could_not_continue() -> None:
     # A model under heavy load can hold a request past the timeout. That is "busy, try
     # again", the same as a 503; only one retry, so the person waits about a minute at most.
-    transport = FakeTransport(
-        unreachable(), unreachable(), reply({"score": 1, "reason": "r"})
-    )
+    transport = FakeTransport(unreachable(), unreachable(), unreachable())
 
     with pytest.raises(LLMBusyError) as caught:
         client(transport).generate_json("s", "u", Verdict)
 
     assert str(caught.value) == BUSY_MESSAGE
-    assert len(transport.requests) == 2
+    assert len(transport.requests) == 3  # two on the primary, one on the fallback
+
+
+def models_asked(transport: FakeTransport) -> list[str]:
+    return [r["url"].split("/models/")[1].split(":")[0] for r in transport.requests]
+
+
+def test_the_primary_is_gemini_3_1_flash_lite_and_the_fallback_gemini_3_5_flash() -> (
+    None
+):
+    assert MODEL_ID == "gemini-3.1-flash-lite"
+    assert FALLBACK_MODEL_ID == "gemini-3.5-flash"
+
+
+def test_a_good_primary_reply_never_touches_the_fallback() -> None:
+    transport = FakeTransport(reply({"score": 2, "reason": "ok"}))
+    gemini_client = client(transport)
+
+    gemini_client.generate_json("s", "u", Verdict)
+
+    assert models_asked(transport) == [MODEL_ID]
+    assert gemini_client.last_model == MODEL_ID
+
+
+def test_a_busy_primary_falls_back_once_and_the_fallback_reply_is_used() -> None:
+    transport = FakeTransport(
+        error(503), error(503), error(503), reply({"score": 4, "reason": "fb"})
+    )
+    clock = Clock()
+    consumed: list[int] = []
+    gemini_client = client(transport, clock, consumed)
+
+    result = gemini_client.generate_json("s", "u", Verdict)
+
+    assert result.reason == "fb"
+    assert models_asked(transport) == [MODEL_ID] * 3 + [FALLBACK_MODEL_ID]
+    assert clock.sleeps == list(gemini.BACKOFF_SECONDS)  # no wait before the fallback
+    assert len(consumed) == 4  # every attempt counts against the daily quota
+    assert gemini_client.last_model == FALLBACK_MODEL_ID
+
+
+def test_timeouts_on_the_primary_also_fall_back() -> None:
+    transport = FakeTransport(
+        unreachable(), unreachable(), reply({"score": 1, "reason": "fb"})
+    )
+    gemini_client = client(transport)
+
+    gemini_client.generate_json("s", "u", Verdict)
+
+    assert models_asked(transport) == [MODEL_ID, MODEL_ID, FALLBACK_MODEL_ID]
+    assert gemini_client.last_model == FALLBACK_MODEL_ID
+
+
+def test_the_fallback_gets_one_try_and_a_429_there_is_the_normal_busy_message() -> None:
+    transport = FakeTransport(error(503), error(503), error(503), error(429))
+    clock = Clock()
+
+    with pytest.raises(LLMBusyError) as caught:
+        client(transport, clock).generate_json("s", "u", Verdict)
+
+    assert str(caught.value) == BUSY_MESSAGE
+    assert models_asked(transport) == [MODEL_ID] * 3 + [FALLBACK_MODEL_ID]
+    assert clock.sleeps == list(gemini.BACKOFF_SECONDS)  # nothing after the fallback
+
+
+def test_the_fallback_is_sent_the_same_request_with_the_same_key() -> None:
+    transport = FakeTransport(
+        error(503), error(503), error(503), reply({"score": 4, "reason": "fb"})
+    )
+
+    client(transport).generate_json("s", "u", Verdict)
+
+    first, last = transport.requests[0], transport.requests[-1]
+    assert last["body"] == first["body"]
+    assert last["headers"] == first["headers"]
+    assert last["timeout"] == TIMEOUT_SECONDS
+
+
+def test_a_failed_primary_that_is_not_busy_does_not_fall_back() -> None:
+    transport = FakeTransport(error(400), reply({"score": 1, "reason": "x"}))
+
+    with pytest.raises(LLMError, match="HTTP 400"):
+        client(transport).generate_json("s", "u", Verdict)
+
+    assert models_asked(transport) == [MODEL_ID]
+
+
+def test_an_exhausted_daily_quota_stops_before_the_fallback_is_called() -> None:
+    transport = FakeTransport(
+        error(503), error(503), error(503), reply({"score": 4, "reason": "fb"})
+    )
+    calls: list[int] = []
+
+    def consume() -> None:
+        calls.append(1)
+        if len(calls) == 4:
+            raise QuotaExceededError(datetime(2026, 12, 9, 8, 0, tzinfo=UTC))
+
+    gemini_client = GeminiClient(
+        consume=consume, api_key=KEY, transport=transport, sleep=Clock().sleep
+    )
+
+    with pytest.raises(QuotaExceededError):
+        gemini_client.generate_json("s", "u", Verdict)
+
+    assert models_asked(transport) == [MODEL_ID] * 3
+
+
+def test_last_model_follows_the_latest_call() -> None:
+    transport = FakeTransport(
+        error(503),
+        error(503),
+        error(503),
+        reply({"score": 4, "reason": "fb"}),
+        reply({"score": 1, "reason": "again"}),
+    )
+    gemini_client = client(transport)
+
+    gemini_client.generate_json("s", "u", Verdict)
+    assert gemini_client.last_model == FALLBACK_MODEL_ID
+    gemini_client.generate_json("s", "u", Verdict)
+
+    assert gemini_client.last_model == MODEL_ID
 
 
 @live

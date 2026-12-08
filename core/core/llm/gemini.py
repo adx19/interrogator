@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from core.llm import LLMBusyError, LLMError, LLMResponseError, T
 
 MODEL_ID = "gemini-3.1-flash-lite"
+FALLBACK_MODEL_ID = "gemini-3.5-flash"  # tried once when the primary stays busy
 API_URL = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 )
@@ -73,6 +74,7 @@ class GeminiClient:
         self._api_key = api_key or os.environ["GEMINI_API_KEY"]
         self._transport = transport
         self._sleep = sleep
+        self.last_model = MODEL_ID  # the model that gave the latest reply
 
     def generate_json(self, system: str, user: str, response_schema: type[T]) -> T:
         body = json.dumps(
@@ -86,15 +88,34 @@ class GeminiClient:
             }
         ).encode()
         headers = {"Content-Type": "application/json", "x-goog-api-key": self._api_key}
-        url = API_URL.format(model=MODEL_ID)
 
+        try:
+            return self._ask(MODEL_ID, headers, body, response_schema, retry=True)
+        except LLMBusyError:
+            # The primary stayed busy after its retries: one try on the fallback, no waiting
+            # first and no retry. Its own busy answer (a 429 included) ends as the normal
+            # busy message.
+            return self._ask(
+                FALLBACK_MODEL_ID, headers, body, response_schema, retry=False
+            )
+
+    def _ask(
+        self,
+        model: str,
+        headers: dict[str, str],
+        body: bytes,
+        response_schema: type[T],
+        retry: bool,
+    ) -> T:
+        url = API_URL.format(model=model)
         no_replies = 0
-        for attempt in range(len(BACKOFF_SECONDS) + 1):
-            self._consume()
+        for attempt in range(len(BACKOFF_SECONDS) + 1 if retry else 1):
+            self._consume()  # every attempt, on either model, counts against the daily quota
             status, reply_headers, reply = self._transport(
                 url, headers, body, TIMEOUT_SECONDS
             )
             if status == 200:
+                self.last_model = model
                 return _parse(reply, response_schema)
             if status == NO_REPLY:
                 # An overloaded model can hold a request past the timeout: that is "busy",
@@ -104,7 +125,7 @@ class GeminiClient:
                     break
             elif status not in RETRY_STATUSES:
                 raise LLMError(f"Gemini returned HTTP {status}.")
-            if attempt == len(BACKOFF_SECONDS):
+            if not retry or attempt == len(BACKOFF_SECONDS):
                 break
             wait = _retry_after(reply_headers) or BACKOFF_SECONDS[attempt]
             if wait > MAX_WAIT_SECONDS:

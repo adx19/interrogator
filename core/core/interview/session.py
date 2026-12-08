@@ -446,7 +446,7 @@ def continue_session(
                 llm, last.text, last.answer, cited, session.role, session.level
             )
             version = JUDGE_PROMPT_VERSION
-        _store_evaluation(db, last, judgement, version)
+        _store_evaluation(db, last, judgement, version, _model_used(llm))
         with db.transaction() as conn:
             asked = _asked(conn, session_id)
         last = asked[-1]
@@ -544,8 +544,14 @@ def _ask_bugfix(db: UserDB, session: _Session, position: int) -> QuestionOut:
             raise SessionError("not_current") from None  # another call asked it first
 
 
+def _model_used(llm: LLM) -> str:
+    """The model that gave the latest reply (the fallback when the primary was busy);
+    a client that does not report one is taken to be the primary."""
+    return str(getattr(llm, "last_model", MODEL_ID))
+
+
 def _store_evaluation(
-    db: UserDB, asked: _Asked, judgement: Judgement, version: str
+    db: UserDB, asked: _Asked, judgement: Judgement, version: str, model: str
 ) -> None:
     scores = {d: s.score for d, s in judgement.scores.items()}
     rationale = {
@@ -560,7 +566,7 @@ def _store_evaluation(
                 asked.answer_id,
                 json.dumps(scores),
                 json.dumps(rationale),
-                f"{MODEL_ID} {version}",
+                f"{model} {version}",
                 judgement.flagged,
             ),
         )

@@ -72,6 +72,7 @@ class FakeLLM:
     judge_calls: int = 0
     question_prompts: list[str] = field(default_factory=list)
     last_judge_prompt: str = ""
+    last_model: str = "gemini-3.1-flash-lite"  # what the real client reports
 
     def generate_json(self, system: str, user: str, response_schema: type[Any]) -> Any:
         assert self.conn.info.transaction_status == TransactionStatus.IDLE, (
@@ -653,6 +654,32 @@ def test_evaluation_rows_hold_scores_reasons_quotes_and_model(world: World) -> N
     assert rationale["correctness"]["quote"] == "my answer"
     assert "judge-" in judge_model and flagged is False and owner == world.user
     assert json.dumps(scores)  # plain JSON
+
+
+def test_the_model_that_actually_answered_is_recorded_with_the_judge_version(
+    world: World,
+) -> None:
+    llm = FakeLLM(world.db.conn)
+    started = start(world, llm)
+    llm.last_model = "gemini-3.5-flash"  # the fallback answered the judging call
+    submit_answer(
+        world.db,
+        llm,
+        started.session_id,
+        started.question.id,
+        "my answer",
+        now=world.clock,
+    )
+
+    row = world.admin.execute(
+        "select e.judge_model from app.evaluations e join app.answers a on a.id = e.answer_id"
+        " where a.question_id = %s",
+        (started.question.id,),
+    ).fetchone()
+    assert row is not None
+    (judge_model,) = row
+
+    assert judge_model.startswith("gemini-3.5-flash judge-")
 
 
 def test_the_fake_llm_detects_an_open_transaction(world: World) -> None:

@@ -100,7 +100,7 @@ def test_returns_validated_data_and_sends_the_request_gemini_expects() -> None:
         f"{MODEL_ID}:generateContent"
     )
     assert request["headers"]["x-goog-api-key"] == KEY
-    assert request["timeout"] == TIMEOUT_SECONDS == 30
+    assert request["timeout"] == TIMEOUT_SECONDS == 20
     assert request["body"] == {
         "systemInstruction": {"parts": [{"text": "system rules"}]},
         "contents": [{"role": "user", "parts": [{"text": "the answer"}]}],

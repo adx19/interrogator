@@ -33,6 +33,8 @@ test.use({
 
 test("a spoken answer is transcribed by the real model", async ({ page }) => {
   test.setTimeout(240_000);
+  const hosts = new Set<string>();
+  page.on("request", (r) => hosts.add(new URL(r.url()).hostname));
   await signIn(page);
   await page.addInitScript(() => localStorage.setItem("voice", "on"));
   await fakeBackends(page);
@@ -45,4 +47,12 @@ test("a spoken answer is transcribed by the real model", async ({ page }) => {
   const box = page.getByLabel("Your answer");
   await expect(box).toHaveValue(/skip locked/i, { timeout: 200_000 });
   await expect(box).toHaveValue(/two workers/i);
+  expect([...hosts].filter((h) => h.includes("jsdelivr"))).toEqual([]); // the runtime is ours
+  expect(
+    hosts.has("huggingface.co") ||
+      hosts.has("cdn-lfs.huggingface.co") ||
+      [...hosts].some(
+        (h) => h.endsWith("huggingface.co") || h.endsWith("hf.co"),
+      ),
+  ).toBe(true);
 });

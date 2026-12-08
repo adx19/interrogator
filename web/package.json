@@ -3,8 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "NEXT_TELEMETRY_DISABLED=1 next dev",
-    "build": "NEXT_TELEMETRY_DISABLED=1 next build",
+    "dev": "node scripts/copyOrt.mjs && NEXT_TELEMETRY_DISABLED=1 next dev",
+    "build": "node scripts/copyOrt.mjs && NEXT_TELEMETRY_DISABLED=1 next build",
     "build:check": "NEXT_PUBLIC_SUPABASE_URL=https://test-project.supabase.co NEXT_PUBLIC_SUPABASE_ANON_KEY=test-anon-key NEXT_PUBLIC_API_URL=http://api.test pnpm run build",
     "start": "NEXT_TELEMETRY_DISABLED=1 next start",
     "format": "prettier --write .",

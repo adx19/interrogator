@@ -11,6 +11,12 @@ A user signs in, uploads a public GitHub repo or a zip of their project, picks a
 
 **The interviewer is an AI.** Questions and scores come from Google's Gemini API (the free tier). Parts of your code and your answers are sent to it. Secrets are removed first, and everything the model reads is wrapped as data, not instructions. The verdict, the thresholds and the follow-up rules are plain code, not the model. What is sent and kept is written in the app's [data notice](web/components/PrivacyPage.tsx) at `/privacy`.
 
+**Voice (optional, per device).** Turn on Voice mode in the header and each question is read aloud with your browser's own voices. A Record button then lets you speak an answer: it is turned into text in your browser by Whisper (the `whisper-tiny.en` model, run with Transformers.js on WebAssembly in a Web Worker). The audio never leaves the browser; the text goes into the answer box for you to edit, and only what you submit is sent. The first use downloads the model (about 46 MB) from Hugging Face once; the browser keeps it. The runtime files come from this site (copied from the installed package into `web/public/ort` by `web/scripts/copyOrt.mjs` before `dev` and `build`), so no CDN is involved. Spoken recordings stop at 3 minutes. Whisper can mishear developer words, so `web/lib/transcribe/glossary.ts` fixes a short list of clear mishearings, whole words only (for example "post-gress" becomes "Postgres"). To try a bigger model, change the one constant in `web/lib/transcribe/config.ts`.
+
+**Usage.** The Usage page (`/usage`) shows today's sessions and projects against the daily limits and when they reset.
+
+**Sharing.** A finished report can be shared by link. The link is `/r#<token>`: the token is in the part after `#`, which browsers never send to a server, and the page passes it to the API in a header. Only a hash of the token is stored. The shared page shows the questions, answers, scores and verdict, never the code. Turning the link off stops it at once.
+
 Also: a Profile page (theme, default role and level, stats), deleting a project, and deleting your account. Deleting an account signs you out at once; the data is removed when the processing worker next runs.
 
 ## Run it locally
@@ -99,6 +105,7 @@ Pushing `main` deploys both hosts; there is no deploy step in CI.
    - Web: `pnpm -C web add --save-exact <package>@<version>` (add `--save-dev` for dev tools).
    - Node.js: change `web/.node-version` and `engines.node` in `web/package.json`. pnpm: change `packageManager` in `web/package.json`.
    - Postgres image: change the tag in `docker-compose.yml`.
+   - Speech: after updating `@huggingface/transformers`, run `pnpm -C web run build:check` (it re-copies the ONNX runtime files into `web/public/ort`), then the real-model test: `RUN_MODEL_TESTS=1 MODEL_TEST_WAV=<wav> pnpm -C web exec playwright test record-model`.
 4. Merge the branch into `main` only when `./check.sh` passes and CI is green.
 
 ### How to deploy
@@ -119,4 +126,4 @@ Next.js telemetry is turned off in the web scripts (`NEXT_TELEMETRY_DISABLED=1`)
 
 ## Credits
 
-Fonts: Space Grotesk (headings), DM Sans (text) and JetBrains Mono (code), all under the SIL Open Font License 1.1, downloaded by `next/font` at build time and served with the app (no font files in the repo, no requests to Google from the browser). Details in [docs/credits.md](docs/credits.md), which also credits the `diff` package behind the bug-fix editor's "Your changes" view.
+Fonts: Space Grotesk (headings), DM Sans (text) and JetBrains Mono (code), all under the SIL Open Font License 1.1, downloaded by `next/font` at build time and served with the app (no font files in the repo, no requests to Google from the browser). Details in [docs/credits.md](docs/credits.md), which also credits the `diff` package behind the bug-fix editor's "Your changes" view, and Whisper, Transformers.js and ONNX Runtime Web behind spoken answers.

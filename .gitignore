@@ -19,6 +19,7 @@ build/
 dist/
 
 # Node
+web/public/ort/
 node_modules/
 .next/
 out/

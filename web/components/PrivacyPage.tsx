@@ -13,6 +13,14 @@ const SECTIONS = [
     text: "Your code is split into sections and kept, with your interviews, scores and reports, until you delete the project or your account.",
   },
   {
+    title: "Voice",
+    text: "Voice mode is optional and is set on each device. Spoken answers are recorded only after you press Record, and your voice is turned into text in your browser. The audio is never uploaded: only the text you submit is sent. The first time, a speech model (about 46 MB) is downloaded once from Hugging Face to your browser, and it is kept in your browser afterwards; the code that runs it comes from this site. Questions read aloud use your browser's own voices, so no audio is made on our side.",
+  },
+  {
+    title: "Sharing a report",
+    text: "A report can be shared by link. Only someone who has the link can open it, without signing in, and it shows your questions, your answers, the scores and the verdict, never your code. The answers may mention file and function names from your code. Turning the link off stops it at once, and you can make a new one later.",
+  },
+  {
     title: "Deleting a project",
     text: "Deleting a project removes its code sections and every interview and report made from it, straight away.",
   },

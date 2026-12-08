@@ -4,9 +4,10 @@
 import { env, pipeline } from "@huggingface/transformers";
 
 import type { FromWorker, ToWorker } from "./protocol";
-import { WHISPER_DTYPE, WHISPER_MODEL } from "./config";
+import { ORT_PATHS, WHISPER_DTYPE, WHISPER_MODEL } from "./config";
 import { type LoadRecognizer, createHandler } from "./whisperHandler";
 
+env.backends.onnx.wasm!.wasmPaths = { ...ORT_PATHS }; // our own domain, not a CDN
 env.allowLocalModels = false; // only the hub; no local model folder to probe
 
 const load: LoadRecognizer = async (progress_callback) => {

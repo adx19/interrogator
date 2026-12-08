@@ -110,3 +110,39 @@ test("Home's privacy note says likely secrets, not all of them", () => {
   );
   expect(note.textContent).not.toContain("Secrets are stripped first");
 });
+
+test("it has a voice section and a sharing section", () => {
+  render(<PrivacyPage />);
+
+  for (const name of ["Voice", "Sharing a report"]) {
+    expect(screen.getByRole("heading", { level: 2, name })).toBeTruthy();
+  }
+});
+
+test("the voice section says the audio stays in the browser and where the model and voices come from", () => {
+  render(<PrivacyPage />);
+  const section = screen.getByRole("heading", { level: 2, name: "Voice" })
+    .parentElement as HTMLElement;
+  const text = section.textContent ?? "";
+
+  expect(text).toMatch(/audio is never uploaded/i);
+  expect(text).toMatch(/turned into text in your browser/i);
+  expect(text).toMatch(/downloaded once from Hugging Face/);
+  expect(text).toMatch(/kept in your browser/);
+  expect(text).toMatch(/only the text you submit is sent/i);
+  expect(text).toMatch(/browser's own voices/);
+});
+
+test("the sharing section says what a link shows and that turning it off stops it", () => {
+  render(<PrivacyPage />);
+  const section = screen.getByRole("heading", {
+    level: 2,
+    name: "Sharing a report",
+  }).parentElement as HTMLElement;
+  const text = section.textContent ?? "";
+
+  expect(text).toMatch(/only someone who has the link/i);
+  expect(text).toMatch(/questions, your answers, the scores and the verdict/);
+  expect(text).toMatch(/never your code/i);
+  expect(text).toMatch(/turning the link off stops it/i);
+});

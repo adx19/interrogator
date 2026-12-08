@@ -14,7 +14,7 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-function stopSpeech() {
+export function stopSpeech() {
   if (!canReadAloud()) return;
   globalThis.speechSynthesis.cancel();
   setSpeaking(false);

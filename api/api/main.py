@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException
 
-from api import me, projects, sessions
+from api import me, projects, sessions, shares
 from api.errors import (
     ApiError,
     handle_api_error,
@@ -38,6 +38,7 @@ app.add_middleware(SecurityHeaders)
 app.include_router(me.router)
 app.include_router(projects.router)
 app.include_router(sessions.router)
+app.include_router(shares.router)
 
 
 @app.get("/health")

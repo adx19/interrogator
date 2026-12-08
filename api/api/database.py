@@ -46,3 +46,14 @@ def user_session(
         prepare_threshold=None,
     ) as conn:
         yield UserDB(conn, claims)
+
+
+def read_shared_report(token_hash: bytes) -> dict[str, Any] | None:
+    """The public shared report for a token hash, or None for an unknown or revoked one.
+    Runs on the API's own login role with no user claims: app.shared_report is callable
+    by no user role."""
+    with psycopg.connect(
+        os.environ["DATABASE_URL"], connect_timeout=5, prepare_threshold=None
+    ) as conn:
+        row = conn.execute("select app.shared_report(%s)", (token_hash,)).fetchone()
+    return row[0] if row else None

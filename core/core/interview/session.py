@@ -604,27 +604,38 @@ def _next_step(
     return "standard", remaining[0], None
 
 
-def _scores(
-    session: _Session, asked: list[_Asked]
+def summarise(
+    role: str, scored: list[tuple[str, str, dict[str, int]]]
 ) -> tuple[float, dict[str, float], dict[str, float], float | None]:
     """Overall %, per-topic % and per-dimension averages of the topic answers, and the
-    bug-fix % (its four scores / 16 x 100), from the saved evaluations."""
-    fixes = [q.scores for q in asked if q.kind == "bugfix" and q.scores is not None]
+    bug-fix % (its four scores / 16 x 100). scored holds (kind, topic, scores) for each
+    judged answer; the report and the shared report both use this."""
+    fixes = [scores for kind, _, scores in scored if kind == "bugfix"]
     bugfix = sum(fixes[0].values()) / (4 * len(DIMENSIONS)) * 100 if fixes else None
-    scored = [q for q in asked if q.scores is not None and q.kind != "bugfix"]
-    all_scores = [q.scores for q in scored if q.scores is not None]
-    overall = weighted_percent(session.role, all_scores)
+    topic_answers = [
+        (topic, scores) for kind, topic, scores in scored if kind != "bugfix"
+    ]
+    all_scores = [scores for _, scores in topic_answers]
+    overall = weighted_percent(role, all_scores)
     topics = {
-        topic: weighted_percent(
-            session.role, [q.scores for q in scored if q.topic == topic and q.scores]
-        )
-        for topic in dict.fromkeys(q.topic for q in scored)
+        topic: weighted_percent(role, [s for t, s in topic_answers if t == topic])
+        for topic in dict.fromkeys(t for t, _ in topic_answers)
     }
     dimensions = {
         d: sum(s[d] for s in all_scores) / len(all_scores) if all_scores else 0.0
         for d in DIMENSIONS
     }
     return overall, topics, dimensions, bugfix
+
+
+def _scores(
+    session: _Session, asked: list[_Asked]
+) -> tuple[float, dict[str, float], dict[str, float], float | None]:
+    """The saved evaluations of the asked questions, summarised."""
+    return summarise(
+        session.role,
+        [(q.kind, q.topic, q.scores) for q in asked if q.scores is not None],
+    )
 
 
 def _complete(db: UserDB, session: _Session, now: datetime) -> None:

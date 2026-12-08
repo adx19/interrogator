@@ -15,6 +15,7 @@ const PAGES = [
   ["home", "/", false],
   ["sign in", "/signin", false],
   ["data notice", "/privacy", false],
+  ["shared report", `/r/${"S".repeat(43)}`, false],
   ["projects", "/projects", true],
   ["ingestion (ready)", "/projects/p-ready", true],
   ["ingestion (failed)", "/projects/p-failed", true],

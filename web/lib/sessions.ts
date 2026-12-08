@@ -76,6 +76,7 @@ export const VERDICT_COLOUR: Record<Verdict, string> = {
   fail: "var(--status-failed)",
 };
 
+// quote is empty on a shared report: the public route never sends the judge's quotes.
 export type Scored = { score: number; reason: string; quote: string };
 
 export type ReportAnswer = {
@@ -152,3 +153,26 @@ export const answerPercent = (answer: ReportAnswer) =>
 
 export const MAX_QUESTIONS = 8;
 export const MAX_FOLLOW_UPS = 2;
+
+/** What GET /shared/{token} returns: the report without code, paths, quotes or names. */
+export type SharedReport = {
+  role: Role;
+  level: Level;
+  date: string; // YYYY-MM-DD, UTC
+  verdict: Verdict;
+  verdict_reason: string;
+  to_pass: string | null;
+  overall: number;
+  topics: Record<string, number>;
+  dimensions: Record<Dimension, number>;
+  bugfix: number | null;
+  answers: {
+    position: number;
+    kind: string;
+    topic: string;
+    question: string;
+    answer: string;
+    scores: Record<Dimension, { score: number; reason: string }>;
+    flagged: boolean;
+  }[];
+};

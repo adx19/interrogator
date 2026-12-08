@@ -10,6 +10,18 @@ const nextConfig: NextConfig = {
   agentRules: false,
   devIndicators: false, // no dev badge over the pages (and the smoke-test screenshots)
   cacheComponents: true,
+  async headers() {
+    // A shared report: never indexed, and its address never sent on to another site.
+    return [
+      {
+        source: "/r/:token",
+        headers: [
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
+    ];
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {

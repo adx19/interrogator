@@ -92,7 +92,7 @@ export function ReportView({
   session,
 }: {
   report: Report;
-  session: SessionState;
+  session?: SessionState; // absent on a shared report: no way back into the owner's account
 }) {
   const topics = Object.entries(report.topics).sort((a, b) => b[1] - a[1]);
   const abandoned = report.status === "abandoned";
@@ -222,8 +222,9 @@ export function ReportView({
                 ))}
                 {answer.flagged && (
                   <p className="text-sm text-progress">
-                    Flagged: a quote could not be matched to your answer, so
-                    treat this score with care.
+                    Flagged: a quote could not be matched to{" "}
+                    {session ? "your" : "the"} answer, so treat this score with
+                    care.
                   </p>
                 )}
               </div>
@@ -232,14 +233,16 @@ export function ReportView({
         })}
       </section>
 
-      <div>
-        <Link
-          href={`/interviews/new?project=${session.project_id}`}
-          className="btn-primary min-h-12 px-6"
-        >
-          Practise weak topics
-        </Link>
-      </div>
+      {session && (
+        <div>
+          <Link
+            href={`/interviews/new?project=${session.project_id}`}
+            className="btn-primary min-h-12 px-6"
+          >
+            Practise weak topics
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

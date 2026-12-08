@@ -325,7 +325,9 @@ def test_a_timeout_then_success_is_retried() -> None:
 def test_two_timeouts_in_a_row_say_busy_not_could_not_continue() -> None:
     # A model under heavy load can hold a request past the timeout. That is "busy, try
     # again", the same as a 503; only one retry, so the person waits about a minute at most.
-    transport = FakeTransport(unreachable(), unreachable(), reply({"score": 1, "reason": "r"}))
+    transport = FakeTransport(
+        unreachable(), unreachable(), reply({"score": 1, "reason": "r"})
+    )
 
     with pytest.raises(LLMBusyError) as caught:
         client(transport).generate_json("s", "u", Verdict)

@@ -13,12 +13,15 @@ import {
   type SessionState,
   roleLevel,
 } from "../lib/sessions";
+import { useReadAloud } from "../lib/readAloud";
 import { topicLabel } from "../lib/topics";
+import { useVoiceMode } from "../lib/voice";
 import { AnswerBox } from "./AnswerBox";
 import { CodeEditor } from "./CodeEditor";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ErrorCard, Skeleton } from "./States";
 import { StatusIcon } from "./StatusIcon";
+import { VoiceSwitch } from "./VoiceSwitch";
 
 type Turn = {
   key: string;
@@ -147,6 +150,15 @@ export function InterviewPage() {
       setStep(0);
     };
   }, [busy]);
+
+  // Read the question aloud when voice mode is on. The bug-fix step is text only, and
+  // speech stops while an answer is being sent.
+  const voice = useVoiceMode();
+  const current = session?.question;
+  const readAloud = useReadAloud(
+    current && current.kind !== "bugfix" && !busy ? current.text : null,
+    voice.on,
+  );
 
   async function submit(text: string) {
     const question = session?.question;
@@ -278,6 +290,7 @@ export function InterviewPage() {
         >
           {elapsed(session.created_at, now)}
         </span>
+        {!bugfix && <VoiceSwitch />}
         {!bugfix && (
           <button
             type="button"
@@ -324,9 +337,20 @@ export function InterviewPage() {
         <main className="mx-auto flex w-full max-w-[860px] flex-1 flex-col gap-7 px-5 pt-12 pb-10 md:px-8">
           {question && !busy && (
             <div className="flex flex-col gap-4">
-              <p className="text-sm font-medium text-accent">
-                {meta(question)}
-              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="text-sm font-medium text-accent">
+                  {meta(question)}
+                </p>
+                {voice.on && readAloud.supported && (
+                  <button
+                    type="button"
+                    onClick={readAloud.replay}
+                    className="btn-secondary min-h-10"
+                  >
+                    Replay question
+                  </button>
+                )}
+              </div>
               <h1 className="font-heading text-[32px] leading-[1.35] font-medium">
                 {question.text}
               </h1>

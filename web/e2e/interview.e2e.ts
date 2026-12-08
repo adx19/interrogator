@@ -36,15 +36,21 @@ test("reports lists only completed sessions", async ({ page }) => {
   await page.screenshot({ path: `${SHOTS}/reports.png`, fullPage: true });
 });
 
-test("usage shows the three cards and recent sessions", async ({ page }) => {
+test("usage shows the limit cards, the reset time and recent sessions", async ({
+  page,
+}) => {
   await fakeBackends(page);
   await page.goto("/usage");
 
-  await expect(page.getByText("Your sessions today: 1 of 2")).toBeVisible();
+  await expect(page.getByText("Interviews left today: 1 of 2")).toBeVisible();
+  await expect(page.getByText("New projects left today: 2 of 5")).toBeVisible();
+  await expect(page.getByText("Project places left: 1 of 5")).toBeVisible();
   await expect(
-    page.getByText("All users, AI calls today: 137 of 400"),
+    page.getByText("Shared AI calls left today: 263 of 400"),
   ).toBeVisible();
-  await expect(page.getByText("Resets 1:30 pm IST on 1 Dec")).toBeVisible();
+  await expect(
+    page.getByText(/^Resets \d{1,2}:\d{2} (am|pm) on \d{1,2} \w{3}$/),
+  ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Your recent sessions" }),
   ).toBeVisible();

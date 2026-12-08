@@ -360,6 +360,10 @@ export async function fakeBackends(
         sessions_limit: 2,
         llm_calls_today: 137,
         llm_calls_limit: 400,
+        projects_today: 3,
+        projects_today_limit: 5,
+        projects_kept: 4,
+        projects_kept_limit: 5,
         reset_at: "2026-12-01T08:00:00+00:00",
       });
     if (path === "/projects" && method === "POST")

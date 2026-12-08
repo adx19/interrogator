@@ -60,11 +60,11 @@ test("interviewsLeft never goes below zero", () => {
   expect(interviewsLeft({ sessions_today: 5, sessions_limit: 2 })).toBe(0);
 });
 
-test("the top nav links Projects, Interviews and Reports", () => {
+test("the top nav links Projects, Interviews, Reports and Usage", () => {
   render(<AppHeader />);
   const nav = screen.getByRole("navigation", { name: "Main" });
   const names = Array.from(nav.querySelectorAll("a")).map((a) => a.textContent);
-  expect(names).toEqual(["Projects", "Interviews", "Reports"]);
+  expect(names).toEqual(["Projects", "Interviews", "Reports", "Usage"]);
 });
 
 test("the logo and name link to Home, which sends signed-in users on to Projects", () => {

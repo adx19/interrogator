@@ -40,8 +40,8 @@ test("the signed-in shell shows the nav, the counter and the account menu", asyn
     "Projects",
     "Interviews",
     "Reports",
+    "Usage",
   ]);
-  await expect(nav.getByRole("link", { name: "Usage" })).toHaveCount(0);
   await expect(page.getByText("1 of 2 interviews left today")).toBeVisible();
 
   await page.getByRole("button", { name: "Account menu" }).click();

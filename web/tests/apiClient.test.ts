@@ -1,6 +1,11 @@
 import { describe, expect, test, vi } from "vitest";
 
-import { ApiError, createApiClient, formatIst } from "../lib/apiClient";
+import {
+  ApiError,
+  createApiClient,
+  formatIst,
+  formatLocal,
+} from "../lib/apiClient";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -152,5 +157,18 @@ describe("formatIst", () => {
     ["2026-01-31T20:05:00Z", "1:35 am IST on 1 Feb"],
   ])("%s is %s", (iso, text) => {
     expect(formatIst(iso)).toBe(text);
+  });
+});
+
+describe("formatLocal", () => {
+  test.each([
+    ["2026-12-01T08:00:00Z", "Asia/Kolkata", "1:30 pm on 1 Dec"],
+    ["2026-12-01T08:00:00Z", "America/Los_Angeles", "12:00 am on 1 Dec"],
+    // Summer: Pacific midnight is 07:00 UTC.
+    ["2026-07-15T07:00:00Z", "America/Los_Angeles", "12:00 am on 15 Jul"],
+    ["2026-07-15T07:00:00Z", "Europe/London", "8:00 am on 15 Jul"],
+    ["2026-12-01T08:00:00Z", "Pacific/Auckland", "9:00 pm on 1 Dec"],
+  ])("%s in %s is %s", (iso, zone, text) => {
+    expect(formatLocal(iso, zone)).toBe(text);
   });
 });

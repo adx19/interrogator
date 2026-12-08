@@ -374,6 +374,7 @@ export function InterviewPage() {
             <AnswerBox
               key={question.id}
               busy={busy}
+              voice={voice.on}
               onSubmit={(t) => void submit(t)}
             />
           )}

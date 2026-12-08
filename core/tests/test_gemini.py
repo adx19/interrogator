@@ -10,7 +10,14 @@ from conftest import live
 from pydantic import BaseModel
 
 from core.llm import BUSY_MESSAGE, LLMBusyError, LLMError, LLMResponseError, gemini
-from core.llm.gemini import FALLBACK_MODEL_ID, MODEL_ID, TIMEOUT_SECONDS, GeminiClient
+from core.llm.gemini import (
+    BACKOFF_SECONDS,
+    FALLBACK_MODEL_ID,
+    MAX_NO_REPLY,
+    MODEL_ID,
+    TIMEOUT_SECONDS,
+    GeminiClient,
+)
 from core.quota import QuotaExceededError
 
 KEY = "test-key-" + "7f3a9c" * 4
@@ -336,6 +343,15 @@ def test_two_timeouts_in_a_row_say_busy_not_could_not_continue() -> None:
 
 def models_asked(transport: FakeTransport) -> list[str]:
     return [r["url"].split("/models/")[1].split(":")[0] for r in transport.requests]
+
+
+def test_each_attempt_waits_at_most_20_seconds_so_the_worst_case_is_about_a_minute() -> (
+    None
+):
+    assert TIMEOUT_SECONDS == 20
+    # Worst case: every primary try and the one fallback try time out, with one backoff.
+    worst = (MAX_NO_REPLY + 1) * TIMEOUT_SECONDS + BACKOFF_SECONDS[0]
+    assert worst <= 62
 
 
 def test_the_primary_is_gemini_3_1_flash_lite_and_the_fallback_gemini_3_5_flash() -> (

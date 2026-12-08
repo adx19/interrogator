@@ -87,7 +87,7 @@ Pushing `main` deploys both hosts; there is no deploy step in CI.
 - The worker runs on the developer's PC, not on a host, so new projects are only processed while it is running.
 - Supabase's free plan pauses a project after a period without activity: resume it in the dashboard before a demo. Its built-in email sends at most 2 sign-in emails an hour.
 - All users share 400 Gemini calls a day, counted by Pacific day (Gemini's free quota resets at midnight Pacific). When they are used up, the interviewer stops until the reset.
-- The model is `gemini-3.1-flash-lite`. When it stays busy (503, 429 or a timeout) after one retry, the same request is tried once on `gemini-3.5-flash`; if that is busy too, the person sees "The interviewer is busy. Try again in a minute." Every attempt, on either model, counts against the 400 a day. The model that actually answered is saved with each score (`evaluations.judge_model`). Both ids are constants in `core/core/llm/gemini.py`.
+- The model is `gemini-3.1-flash-lite`. When it stays busy (503, 429 or a timeout) after one retry, the same request is tried once on `gemini-3.5-flash` (each attempt waits at most 20 seconds, so the worst case is about a minute); if that is busy too, the person sees "The interviewer is busy. Try again in a minute." Every attempt, on either model, counts against the 400 a day. The model that actually answered is saved with each score (`evaluations.judge_model`). Both ids are constants in `core/core/llm/gemini.py`.
 
 ## Maintenance
 

@@ -20,7 +20,7 @@ FALLBACK_MODEL_ID = "gemini-3.5-flash"  # tried once when the primary stays busy
 API_URL = (
     "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 )
-TIMEOUT_SECONDS = 30
+TIMEOUT_SECONDS = 20
 BACKOFF_SECONDS = (2.0, 4.0)  # waits before the two retries
 MAX_WAIT_SECONDS = 10.0  # a longer Retry-After gives up at once
 RETRY_STATUSES = (429, 503)

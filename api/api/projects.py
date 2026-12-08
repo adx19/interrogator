@@ -19,9 +19,10 @@ from api.errors import ApiError
 
 router = APIRouter()
 
-MAX_PROJECTS = (
-    5  # per user in total; the 5 new per day live in app.consume_project_slot
-)
+MAX_PROJECTS = 5  # per user in total
+# New projects per Pacific day; the real limit is the 5 in app.consume_project_slot,
+# this copy is for display (GET /usage).
+MAX_NEW_PROJECTS_PER_DAY = 5
 _UPLOAD = re.compile(r"([0-9a-f-]{36})/([0-9a-f-]{36})\.zip")
 _COLUMNS = (
     "id, name, source_type, source_url, commit_sha, status, error, files_kept,"

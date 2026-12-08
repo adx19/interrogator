@@ -35,6 +35,7 @@ from pydantic import BaseModel, ConfigDict
 
 from api.database import user_session
 from api.errors import ApiError
+from api.projects import MAX_NEW_PROJECTS_PER_DAY, MAX_PROJECTS
 
 router = APIRouter()
 
@@ -302,7 +303,8 @@ def get_usage(db: DB) -> dict[str, Any]:
     with db.transaction() as conn:
         sessions = sessions_today(conn, now)
         calls = conn.execute(
-            "select app.llm_calls_today(), app.llm_daily_cap()"
+            "select app.llm_calls_today(), app.llm_daily_cap(), app.projects_today(),"
+            " (select count(*) from app.projects)"
         ).fetchone()
     assert calls is not None
     return {
@@ -310,5 +312,9 @@ def get_usage(db: DB) -> dict[str, Any]:
         "sessions_limit": config.SESSIONS_PER_DAY,
         "llm_calls_today": calls[0],
         "llm_calls_limit": calls[1],
+        "projects_today": calls[2],
+        "projects_today_limit": MAX_NEW_PROJECTS_PER_DAY,
+        "projects_kept": calls[3],
+        "projects_kept_limit": MAX_PROJECTS,
         "reset_at": next_reset(now).isoformat(),
     }

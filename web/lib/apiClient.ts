@@ -120,3 +120,20 @@ export function createApiClient({
 
   return { request };
 }
+
+/** "1:30 pm on 1 Dec" in the given time zone, or the browser's own when none is given. */
+export function formatLocal(iso: string, timeZone?: string): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone,
+    hour: "numeric",
+    minute: "2-digit",
+    hourCycle: "h23",
+    day: "numeric",
+    month: "numeric",
+  }).formatToParts(new Date(iso));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const hours = Number(get("hour"));
+  const hour12 = hours % 12 === 0 ? 12 : hours % 12;
+  const suffix = hours < 12 ? "am" : "pm";
+  return `${hour12}:${get("minute")} ${suffix} on ${Number(get("day"))} ${MONTHS[Number(get("month")) - 1]}`;
+}

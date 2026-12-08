@@ -269,6 +269,58 @@ def test_usage_shows_sessions_calls_and_reset(
     assert timedelta(0) < reset - datetime.now(UTC) <= timedelta(hours=25)
 
 
+def test_usage_for_a_fresh_user_shows_every_limit_unused(
+    client: TestClient, database_url: str
+) -> None:
+    user = add_user(database_url)
+
+    body = client.get("/usage", headers=auth(user)).json()
+
+    assert body["sessions_today"] == 0
+    assert (body["projects_kept"], body["projects_kept_limit"]) == (0, 5)
+    assert (body["projects_today"], body["projects_today_limit"]) == (0, 5)
+
+
+def test_usage_at_every_limit(client: TestClient, database_url: str) -> None:
+    user = add_user(database_url)
+    for _ in range(5):
+        add_ready_project(database_url, user)
+    with psycopg.connect(database_url) as conn:
+        conn.execute("delete from app.usage")
+        conn.execute(
+            "insert into app.usage (scope, day, calls) values"
+            " ('global', (now() at time zone 'America/Los_Angeles')::date, 400),"
+            " ('projects:' || %s,"
+            "  (now() at time zone 'America/Los_Angeles')::date, 5)",
+            (user,),
+        )
+
+    body = client.get("/usage", headers=auth(user)).json()
+
+    assert (body["projects_kept"], body["projects_kept_limit"]) == (5, 5)
+    assert (body["projects_today"], body["projects_today_limit"]) == (5, 5)
+    assert (body["llm_calls_today"], body["llm_calls_limit"]) == (400, 400)
+
+
+def test_usage_projects_today_stays_after_a_project_is_deleted(
+    client: TestClient, database_url: str
+) -> None:
+    user = add_user(database_url)
+    project = add_ready_project(database_url, user)
+    with psycopg.connect(database_url) as conn:
+        conn.execute(
+            "insert into app.usage (scope, day, calls) values"
+            " ('projects:' || %s,"
+            "  (now() at time zone 'America/Los_Angeles')::date, 1)",
+            (user,),
+        )
+        conn.execute("delete from app.projects where id = %s", (project,))
+
+    body = client.get("/usage", headers=auth(user)).json()
+
+    assert (body["projects_kept"], body["projects_today"]) == (0, 1)
+
+
 def test_bugfix_question_shows_the_buggy_code_but_never_the_fix(
     client: TestClient, database_url: str, llm: FakeLLM
 ) -> None:

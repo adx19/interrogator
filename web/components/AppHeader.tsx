@@ -15,6 +15,7 @@ const LINKS = [
   { href: "/projects", label: "Projects" },
   { href: "/interviews", label: "Interviews" },
   { href: "/reports", label: "Reports" },
+  { href: "/usage", label: "Usage" },
 ];
 
 /** The top bar of every signed-in page: nav, interviews left today, and the account menu. */

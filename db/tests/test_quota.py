@@ -173,3 +173,41 @@ def test_anon_cannot_take_a_project_slot(db_url: str) -> None:
         conn.execute("set local role anon")
         with pytest.raises(psycopg.errors.InsufficientPrivilege):
             conn.execute(SLOT)
+
+
+TODAY_SLOTS = "select app.projects_today()"
+
+
+def test_projects_today_counts_slots_used_and_survives_a_delete(db_url: str) -> None:
+    with psycopg.connect(db_url) as conn:
+        a, b = new_user(conn), new_user(conn)
+        conn.commit()
+        act_as(conn, a)
+        assert one(conn, TODAY_SLOTS, ()) == 0  # a fresh user
+        for _ in range(3):
+            one(conn, SLOT, ())
+        assert one(conn, TODAY_SLOTS, ()) == 3
+        conn.commit()
+        act_as(conn, b)
+        assert one(conn, TODAY_SLOTS, ()) == 0  # counted per user
+        conn.commit()
+
+
+def test_projects_today_ignores_other_days(db_url: str) -> None:
+    with psycopg.connect(db_url) as conn:
+        a = new_user(conn)
+        conn.execute(
+            "insert into app.usage (scope, day, calls) values"
+            f" ('projects:' || %s, {PACIFIC_TODAY} - 1, 5)",
+            (a,),
+        )
+        conn.commit()
+        act_as(conn, a)
+        assert one(conn, TODAY_SLOTS, ()) == 0
+
+
+def test_anon_cannot_read_projects_today(db_url: str) -> None:
+    with psycopg.connect(db_url) as conn:
+        conn.execute("set local role anon")
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            conn.execute(TODAY_SLOTS)

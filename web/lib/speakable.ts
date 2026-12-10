@@ -71,7 +71,7 @@ function pieceWords(piece: string): string {
 
 function words(name: string): string {
   return name
-    .replace(/(?<=[A-Za-z_])\.(?=[A-Za-z_])/g, " ")
+    .replace(/([A-Za-z_])\.(?=[A-Za-z_])/g, "$1 ")
     .split(/[\s_]+/)
     .filter(Boolean)
     .map(pieceWords)
@@ -101,7 +101,7 @@ function speakCore(core: string): string {
 
 function speakToken(token: string): string {
   const [, lead = "", core = "", trail = ""] =
-    /^(["']*)(.*?)([.,;:?!"']*)$/s.exec(token) ?? [];
+    /^(["']*)(.*?)([.,;:?!"']*)$/.exec(token) ?? [];
   const spoken = core ? speakCore(core) : "";
   return `${lead}${spoken}${trail}`;
 }

@@ -207,3 +207,18 @@ test("the switch says once that this browser can't read aloud, and stays off", (
   expect(toggle.getAttribute("aria-checked")).toBe("false");
   expect(localStorage.getItem("voice")).toBeNull();
 });
+
+test("speaks code names as plain words, and replay does the same", () => {
+  const fake = install();
+  const { result } = renderHook(() =>
+    useReadAloud(
+      "Why does self._items.move_to_end run in linkly/cache.py?",
+      true,
+    ),
+  );
+  act(() => result.current.replay());
+
+  const spoken =
+    "Why does self items move to end run in cache dot py in linkly?";
+  expect(texts(fake)).toEqual([spoken, spoken]);
+});

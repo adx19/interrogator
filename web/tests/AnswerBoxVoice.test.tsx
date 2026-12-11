@@ -142,7 +142,7 @@ test("while the model downloads, a progress bar and the first-use note show", ()
   const bar = screen.queryByRole("progressbar");
   expect(bar?.getAttribute("aria-valuenow")).toBe("40");
   expect(
-    screen.queryByText(/downloads a speech model \(about 46 MB\)/),
+    screen.queryByText(/downloads a speech model \(about 79 MB\)/),
   ).not.toBeNull();
   expect(screen.queryByText(/kept in your browser afterwards/)).not.toBeNull();
 });

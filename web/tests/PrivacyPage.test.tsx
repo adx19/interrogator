@@ -128,6 +128,7 @@ test("the voice section says the audio stays in the browser and where the model 
   expect(text).toMatch(/audio is never uploaded/i);
   expect(text).toMatch(/turned into text in your browser/i);
   expect(text).toMatch(/downloaded once from Hugging Face/);
+  expect(text).toMatch(/a speech model \(about 79 MB\)/);
   expect(text).toMatch(/kept in your browser/);
   expect(text).toMatch(/only the text you submit is sent/i);
   expect(text).toMatch(/browser's own voices/);

@@ -15,29 +15,22 @@ const reason = (caught: unknown) =>
   caught instanceof Error ? caught.message : String(caught);
 
 /** The worker's logic, apart from the worker itself so it can be tested: loads the model
- * once, reports one download percentage, and answers each transcribe request by id. */
+ * once, reports one download percentage, and answers each transcribe request by id. The
+ * percentage is the library's "progress_total", which counts every file the model needs
+ * from the start; adding up only the files seen so far showed 100% as soon as the first
+ * small file (config.json) finished. */
 export function createHandler(
   load: LoadRecognizer,
   post: (message: FromWorker) => void,
 ) {
   let recognizer: Recognizer | null = null;
   let loading: Promise<Recognizer> | null = null;
-  const files = new Map<string, { loaded: number; total: number }>();
   let shown = 0;
 
   function onProgress(event: ProgressEvent) {
-    if (event.status !== "progress" || !event.file || !event.total) return;
-    files.set(event.file, {
-      loaded: Math.min(event.loaded ?? 0, event.total),
-      total: event.total,
-    });
-    let loaded = 0;
-    let total = 0;
-    for (const file of files.values()) {
-      loaded += file.loaded;
-      total += file.total;
-    }
-    shown = Math.max(shown, Math.min(100, Math.round((loaded / total) * 100)));
+    if (event.status !== "progress_total" || !event.total) return;
+    const percent = Math.round(((event.loaded ?? 0) / event.total) * 100);
+    shown = Math.max(shown, Math.min(100, percent));
     post({ type: "progress", percent: shown });
   }
 

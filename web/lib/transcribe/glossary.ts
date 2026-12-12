@@ -15,6 +15,10 @@ const ENTRIES: Entry[] = [
   { heard: /\bpg[- ]vector\b/gi, fixed: "pgvector" },
   { heard: /\bpsychopaths\b/gi, fixed: "psycopg" },
   { heard: /\bscikopage\b/gi, fixed: "psycopg" },
+  { heard: /\bcash\b/gi, fixed: "cache", keepCase: true },
+  { heard: /\bred off\b/gi, fixed: "trade-off", keepCase: true },
+  { heard: /\b5-4 4\b/g, fixed: "FIFO" },
+  { heard: /\bfee foe\b/gi, fixed: "FIFO" },
 ];
 
 function withCapital(match: string, fixed: string): string {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 
+import { toSpeakable } from "./speakable";
 import { canReadAloud } from "./voice";
 
 // Whether the browser is speaking right now, shared by every user of the hook.
@@ -24,7 +25,7 @@ function speak(text: string) {
   if (!canReadAloud()) return;
   const synth = globalThis.speechSynthesis;
   synth.cancel(); // never two questions at once
-  const utterance = new SpeechSynthesisUtterance(text);
+  const utterance = new SpeechSynthesisUtterance(toSpeakable(text));
   const english = synth.getVoices().find((v) => v.lang.startsWith("en"));
   utterance.voice = english ?? null;
   utterance.lang = english?.lang ?? "en-US";

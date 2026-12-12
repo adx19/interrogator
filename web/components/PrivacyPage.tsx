@@ -1,5 +1,6 @@
 import Link from "next/link";
 
+import { MODEL_DOWNLOAD_MB } from "../lib/transcribe/config";
 import { Logo } from "./Logo";
 import { SiteFooter } from "./SiteFooter";
 
@@ -14,7 +15,7 @@ const SECTIONS = [
   },
   {
     title: "Voice",
-    text: "Voice mode is optional and is set on each device. Spoken answers are recorded only after you press Record, and your voice is turned into text in your browser. The audio is never uploaded: only the text you submit is sent. The first time, a speech model (about 46 MB) is downloaded once from Hugging Face to your browser, and it is kept in your browser afterwards; the code that runs it comes from this site. Questions read aloud use your browser's own voices, so no audio is made on our side.",
+    text: `Voice mode is optional and is set on each device. Spoken answers are recorded only after you press Record, and your voice is turned into text in your browser. The audio is never uploaded: only the text you submit is sent. The first time, a speech model (about ${MODEL_DOWNLOAD_MB} MB) is downloaded once from Hugging Face to your browser, and it is kept in your browser afterwards; the code that runs it comes from this site. Questions read aloud use your browser's own voices, so no audio is made on our side.`,
   },
   {
     title: "Sharing a report",

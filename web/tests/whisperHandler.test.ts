@@ -22,11 +22,16 @@ test("load reports ready", async () => {
   expect(out.at(-1)).toEqual({ type: "ready" });
 });
 
-test("download progress is one percentage across all the files", async () => {
+// The library sends a "progress_total" before each per-file "progress", counting every
+// file the model needs from the start (sizes asked for up front).
+test("download progress is the library's one percentage across all the files", async () => {
   const { out, handle } = setup(async (onProgress) => {
     onProgress({ status: "initiate", file: "a.onnx" });
+    onProgress({ status: "progress_total", loaded: 10, total: 200 });
     onProgress({ status: "progress", file: "a.onnx", loaded: 10, total: 100 });
+    onProgress({ status: "progress_total", loaded: 60, total: 200 });
     onProgress({ status: "progress", file: "b.onnx", loaded: 50, total: 100 });
+    onProgress({ status: "progress_total", loaded: 150, total: 200 });
     onProgress({ status: "progress", file: "a.onnx", loaded: 100, total: 100 });
     onProgress({ status: "done", file: "a.onnx" });
     return async () => ({ text: "" });
@@ -37,14 +42,44 @@ test("download progress is one percentage across all the files", async () => {
   const percents = out.flatMap((m) =>
     m.type === "progress" ? [m.percent] : [],
   );
-  expect(percents).toEqual([10, 30, 75]); // 10/100, (10+50)/200, (100+50)/200
+  expect(percents).toEqual([5, 30, 75]);
+});
+
+// Seen with the real base.en download (11 Dec): config.json (2 KB) finished first, and
+// counting only the files seen so far showed 100% for the whole 79 MB download.
+test("a small file finishing first does not show the download as done", async () => {
+  const total = 79_041_253;
+  const { out, handle } = setup(async (onProgress) => {
+    onProgress({ status: "progress_total", loaded: 2202, total });
+    onProgress({
+      status: "progress",
+      file: "config.json",
+      loaded: 2202,
+      total: 2202,
+    });
+    onProgress({ status: "progress_total", loaded: total / 2, total });
+    onProgress({
+      status: "progress",
+      file: "onnx/decoder_model_merged_quantized.onnx",
+      loaded: 39_000_000,
+      total: 53_700_000,
+    });
+    return async () => ({ text: "" });
+  });
+
+  await handle({ type: "load" });
+
+  const percents = out.flatMap((m) =>
+    m.type === "progress" ? [m.percent] : [],
+  );
+  expect(percents).toEqual([0, 50]);
 });
 
 test("progress never goes above 100 or backwards", async () => {
   const { out, handle } = setup(async (onProgress) => {
-    onProgress({ status: "progress", file: "a", loaded: 80, total: 100 });
-    onProgress({ status: "progress", file: "a", loaded: 70, total: 100 });
-    onProgress({ status: "progress", file: "a", loaded: 150, total: 100 });
+    onProgress({ status: "progress_total", loaded: 80, total: 100 });
+    onProgress({ status: "progress_total", loaded: 70, total: 100 });
+    onProgress({ status: "progress_total", loaded: 150, total: 100 });
     return async () => ({ text: "" });
   });
 
@@ -60,6 +95,7 @@ test("events that are not downloads are ignored", async () => {
   const { out, handle } = setup(async (onProgress) => {
     onProgress({ status: "ready" });
     onProgress({ status: "download", file: "a" });
+    onProgress({ status: "progress_total", loaded: 0, total: 0 });
     return async () => ({ text: "" });
   });
 

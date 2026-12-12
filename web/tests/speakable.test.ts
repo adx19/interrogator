@@ -75,6 +75,51 @@ test.each([
     "It stores the key. Then it returns.",
   ],
   [
+    "a real live question reads with no symbol spoken by name",
+    "Why does the TTLCache.get method in linkly/cache.py call self._items.move_to_end(key) after validating that an entry has not yet expired?",
+    "Why does the TTL Cache get method in cache dot py in linkly call self items move to end key after validating that an entry has not yet expired?",
+  ],
+  [
+    "a type hint colon is a pause, not a word",
+    "Why is key: str enough here?",
+    "Why is key, str enough here?",
+  ],
+  [
+    "a colon with no space is a pause too",
+    "What does dict[str:int] hold?",
+    "What does dict str, int hold?",
+  ],
+  [
+    "a return arrow reads as returns",
+    "Why does get(self, key: str) -> int not raise?",
+    "Why does get self, key, str returns int not raise?",
+  ],
+  [
+    "== reads as equals",
+    "Why check count == 0 first?",
+    "Why check count equals 0 first?",
+  ],
+  [
+    "!= reads as not equal to",
+    "What if a != b here?",
+    "What if a not equal to b here?",
+  ],
+  [
+    "<= reads as less than or equal to",
+    "Why is size <= limit checked?",
+    "Why is size less than or equal to limit checked?",
+  ],
+  [
+    ">= reads as greater than or equal to",
+    "Why is age>=ttl the expiry test?",
+    "Why is age greater than or equal to ttl the expiry test?",
+  ],
+  [
+    "a slash between words is not spoken",
+    "Is the lock read/write?",
+    "Is the lock read write?",
+  ],
+  [
     "plain text is unchanged",
     "How would you handle two requests at the same time?",
     "How would you handle two requests at the same time?",
@@ -88,6 +133,35 @@ test("never leaves code symbols for the voice to spell out", () => {
     fc.property(fc.string(), (text) => {
       expect(toSpeakable(text)).not.toMatch(/[`_()[\]{}<>]/);
     }),
+  );
+});
+
+test("never leaves a colon or a comparison or arrow for the voice to name", () => {
+  const symbols = fc.constantFrom(
+    ":",
+    "->",
+    "==",
+    "!=",
+    "<=",
+    ">=",
+    "=",
+    "<",
+    ">",
+    "!",
+    "-",
+    " ",
+    "a",
+  );
+  fc.assert(
+    fc.property(
+      fc.oneof(
+        fc.string(),
+        fc.array(symbols).map((parts) => parts.join("")),
+      ),
+      (text) => {
+        expect(toSpeakable(text)).not.toMatch(/:|->|==|!=|<=|>=/);
+      },
+    ),
   );
 });
 

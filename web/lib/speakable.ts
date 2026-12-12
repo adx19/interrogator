@@ -106,8 +106,21 @@ function speakToken(token: string): string {
   return `${lead}${spoken}${trail}`;
 }
 
+// Operators read by what they mean. Longer ones first, so "!=" is not read as "=".
+const OPERATORS: [RegExp, string][] = [
+  [/->/g, " returns "],
+  [/!=/g, " not equal to "],
+  [/==/g, " equals "],
+  [/<=/g, " less than or equal to "],
+  [/>=/g, " greater than or equal to "],
+  [/:/g, ", "], // a type hint or a list: a pause, never the word "colon"
+];
+
 export function toSpeakable(text: string): string {
-  const tokens = text
+  const tokens = OPERATORS.reduce(
+    (current, [symbol, spoken]) => current.replace(symbol, spoken),
+    text,
+  )
     .replace(/[`[\]{}<>()]/g, " ")
     .split(/\s+/)
     .filter(Boolean)

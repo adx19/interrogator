@@ -29,6 +29,16 @@ describe("each glossary entry", () => {
       "so scikopage is configured with prepare threshold none",
       "so psycopg is configured with prepare threshold none",
     ],
+    // From the 11 Dec in-app recording.
+    ["the cash is cleared on write", "the cache is cleared on write"],
+    [
+      "Cash entries expire after a minute",
+      "Cache entries expire after a minute",
+    ],
+    ["the red off is memory for speed", "the trade-off is memory for speed"],
+    ["Red off: memory for speed", "Trade-off: memory for speed"],
+    ["the queue is 5-4 4, so order holds", "the queue is FIFO, so order holds"],
+    ["it evicts in fee foe order", "it evicts in FIFO order"],
   ])("%s", (heard, fixed) => {
     expect(applyGlossary(heard)).toBe(fixed);
   });
@@ -42,6 +52,9 @@ describe("the glossary leaves everything else alone", () => {
     "the role level of the user is admin",
     "a vector of numbers",
     "the cache is cleared on write",
+    "the cashier counts the till",
+    "a red offer banner",
+    "54 items",
   ])("%s", (text) => {
     expect(applyGlossary(text)).toBe(text);
   });

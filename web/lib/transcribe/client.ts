@@ -66,6 +66,7 @@ export function createTranscriber(makeWorker: () => WorkerLike): Transcriber {
         for (const listener of progressListeners) listener(message.percent);
       } else if (message.type === "ready") {
         ready = true;
+        progressListeners = []; // the download is over; keep no caller's callback
         finishLoad?.();
       } else if (message.type === "result") {
         pending.get(message.id)?.resolve(message.text);
@@ -93,8 +94,8 @@ export function createTranscriber(makeWorker: () => WorkerLike): Transcriber {
 
   return {
     load(onProgress) {
-      if (onProgress) progressListeners.push(onProgress);
       if (ready) return Promise.resolve();
+      if (onProgress) progressListeners.push(onProgress);
       if (loading) return loading;
       worker = start();
       loading = new Promise<void>((resolve, reject) => {

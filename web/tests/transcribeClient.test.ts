@@ -162,3 +162,21 @@ test("dispose ends the worker, and a later load starts a new one", async () => {
   void transcriber.load();
   expect(workers).toHaveLength(2);
 });
+
+// Each recording calls load() with its own progress callback. Once the model is ready
+// they are dropped, so a page that answers many questions by voice keeps none of them.
+test("progress callbacks are not kept once the model is ready", async () => {
+  const { transcriber, workers } = setup();
+  const first: number[] = [];
+  const later: number[] = [];
+  const loading = transcriber.load((percent) => first.push(percent));
+  workers[0].say({ type: "progress", percent: 40 });
+  workers[0].say({ type: "ready" });
+  await loading;
+
+  await transcriber.load((percent) => later.push(percent));
+  workers[0].say({ type: "progress", percent: 99 });
+
+  expect(first).toEqual([40]);
+  expect(later).toEqual([]);
+});

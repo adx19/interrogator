@@ -404,3 +404,21 @@ h3 {
     outline-offset: 2px;
   }
 }
+
+/* Home page depth: a soft glow and a faint grid, from tokens only, so both themes work. */
+.home-backdrop {
+  background-image:
+    radial-gradient(
+      60% 70% at 78% 30%,
+      color-mix(in srgb, var(--accent) 16%, transparent),
+      transparent 70%
+    ),
+    linear-gradient(var(--border) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border) 1px, transparent 1px);
+  background-size:
+    auto,
+    44px 44px,
+    44px 44px;
+  opacity: 0.55;
+  mask-image: radial-gradient(90% 90% at 70% 35%, #000 20%, transparent 78%);
+}

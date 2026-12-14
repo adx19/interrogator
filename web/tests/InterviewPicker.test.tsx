@@ -9,7 +9,7 @@ import {
 import { afterEach, expect, test, vi } from "vitest";
 
 import { InterviewPicker } from "../components/InterviewPicker";
-import type { Level, Role } from "../lib/sessions";
+import { MAX_QUESTIONS, type Level, type Role } from "../lib/sessions";
 
 afterEach(cleanup);
 
@@ -84,7 +84,11 @@ test("role, then level, then the briefing, then the interview starts", () => {
   expect(
     screen.getByRole("heading", { level: 1, name: "Before you go in" }),
   ).toBeTruthy();
-  expect(screen.getByText("8 questions, then one bug fix")).toBeTruthy();
+  // the 8 in MAX_QUESTIONS includes the bug fix
+  expect(
+    screen.getByText(`${MAX_QUESTIONS - 1} questions, then one bug fix`),
+  ).toBeTruthy();
+  expect(MAX_QUESTIONS - 1).toBe(7);
   expect(screen.getByText("One sitting")).toBeTruthy();
   expect(screen.getByText("No feedback until the end")).toBeTruthy();
   expect(screen.getByText("2 of 2 interviews left today")).toBeTruthy();

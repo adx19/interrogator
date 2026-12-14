@@ -13,7 +13,7 @@ import { VerdictBanner } from "./VerdictBanner";
 
 const pct = (value: number) => `${Math.round(value)}%`;
 
-function Donut({ percent }: { percent: number }) {
+export function Donut({ percent }: { percent: number }) {
   const circumference = 2 * Math.PI * 58;
   return (
     <div
@@ -58,7 +58,7 @@ function Donut({ percent }: { percent: number }) {
   );
 }
 
-function Bar({
+export function Bar({
   label,
   value,
   text,
@@ -70,8 +70,8 @@ function Bar({
   colour?: string;
 }) {
   return (
-    <li className="grid grid-cols-[minmax(0,9.5rem)_1fr_auto] items-center gap-3 text-sm">
-      <span className="truncate">{label}</span>
+    <li className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 text-sm sm:grid-cols-[minmax(0,9.5rem)_1fr_auto]">
+      <span className="col-span-2 truncate sm:col-span-1">{label}</span>
       <span className="h-2 overflow-hidden rounded-full bg-surface-2">
         <span
           className="block h-full rounded-full"

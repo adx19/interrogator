@@ -3,7 +3,7 @@ import Link from "next/link";
 /** The footer of the public pages. */
 export function SiteFooter() {
   return (
-    <footer className="flex flex-wrap gap-5 border-t border-border px-4 py-6 text-sm text-muted md:px-12">
+    <footer className="flex flex-wrap items-center gap-5 border-t border-border px-4 py-6 text-sm text-muted md:px-12">
       <span>Interrogator</span>
       <Link
         href="/privacy"

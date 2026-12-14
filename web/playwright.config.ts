@@ -11,7 +11,7 @@ if (!existsSync(".next/BUILD_ID"))
 // Browsers live inside node_modules (PLAYWRIGHT_BROWSERS_PATH=0, set by the scripts).
 const PORT = 3100;
 const CROSS_BROWSER =
-  /(smoke|home|theme|clickable|session|profile|voice|share)\.e2e\.ts$/;
+  /(smoke|home|theme|clickable|session|profile|voice|share|audio-checks)\.e2e\.ts$/;
 
 export default defineConfig({
   testDir: "e2e",

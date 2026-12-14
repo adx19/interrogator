@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { audioConstraints } from "./micChoice";
 import { stopSpeech } from "./readAloud";
 import { toWhisperInput } from "./transcribe/audio";
 import type { Transcriber } from "./transcribe/client";
@@ -44,7 +45,7 @@ export const MESSAGES = {
     "No speech was heard. Try again, closer to the microphone, or type your answer.",
 };
 
-function micMessage(caught: unknown): string {
+export function micMessage(caught: unknown): string {
   const name = caught instanceof DOMException ? caught.name : "";
   if (name === "NotAllowedError" || name === "SecurityError")
     return MESSAGES.denied;
@@ -105,7 +106,9 @@ function browserDeps(): Deps {
 export function useSpokenAnswer(
   onText: (text: string) => void,
   overrides?: Partial<Deps>,
+  options: { maxSeconds?: number } = {},
 ) {
+  const maxSeconds = options.maxSeconds ?? MAX_RECORDING_SECONDS;
   const [status, setStatus] = useState<SpokenStatus>("idle");
   const [seconds, setSeconds] = useState(0);
   const [progress, setProgress] = useState<number | null>(null);
@@ -194,7 +197,7 @@ export function useSpokenAnswer(
     starting.current = true;
     let media: MediaStream;
     try {
-      media = await deps.getUserMedia({ audio: true });
+      media = await deps.getUserMedia(audioConstraints());
     } catch (caught) {
       starting.current = false;
       return setError(micMessage(caught));
@@ -215,7 +218,7 @@ export function useSpokenAnswer(
     active.start();
     setStatus("recording");
     startTimer((elapsed) => {
-      if (elapsed >= MAX_RECORDING_SECONDS) stopRecording();
+      if (elapsed >= maxSeconds) stopRecording();
     });
   }
 

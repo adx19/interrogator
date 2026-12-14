@@ -226,6 +226,58 @@ test("a recording stops by itself at the 3 minute cap", async () => {
   expect(control.recorder.stopped).toBe(1);
 });
 
+test("a recording asks for the microphone saved on the Start briefing", async () => {
+  localStorage.setItem("mic", "usb-2");
+  const asked: MediaStreamConstraints[] = [];
+  const control = setup({
+    getUserMedia: async (constraints) => {
+      asked.push(constraints);
+      return { getTracks: () => [control.track] } as unknown as MediaStream;
+    },
+  });
+  const hook = mount(control);
+
+  await act(async () => hook.result.current.toggle());
+  await flush();
+
+  expect(asked).toEqual([{ audio: { deviceId: { ideal: "usb-2" } } }]);
+  localStorage.clear();
+});
+
+test("with no saved microphone it asks for the default one", async () => {
+  localStorage.clear();
+  const asked: MediaStreamConstraints[] = [];
+  const control = setup({
+    getUserMedia: async (constraints) => {
+      asked.push(constraints);
+      return { getTracks: () => [control.track] } as unknown as MediaStream;
+    },
+  });
+  const hook = mount(control);
+
+  await act(async () => hook.result.current.toggle());
+  await flush();
+
+  expect(asked).toEqual([{ audio: true }]);
+});
+
+test("a shorter limit can be set, and then the recording stops there", async () => {
+  const control = setup();
+  const hook = renderHook(() =>
+    useSpokenAnswer((text) => control.texts.push(text), control.deps, {
+      maxSeconds: 8,
+    }),
+  );
+  await act(async () => hook.result.current.toggle());
+  await flush();
+
+  await act(async () => vi.advanceTimersByTime(7 * 1000));
+  expect(control.recorder.stopped).toBe(0);
+  await act(async () => vi.advanceTimersByTime(1500));
+
+  expect(control.recorder.stopped).toBe(1);
+});
+
 test("a silent recording is not sent to the model and says so", async () => {
   const control = setup({}, QUIET);
   const hook = mount(control);

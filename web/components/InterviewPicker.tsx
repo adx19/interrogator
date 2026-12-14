@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import {
   LEVELS,
+  MAX_QUESTIONS,
   type Level,
   ROLES,
   type Role,
@@ -16,7 +17,7 @@ const STEPS = ["Role", "Level", "Briefing"] as const;
 
 const BRIEFING = [
   {
-    title: "8 questions, then one bug fix",
+    title: `${MAX_QUESTIONS - 1} questions, then one bug fix`, // the 8 includes the bug fix
     text: "One question at a time, about your own files. A weak answer gets a follow-up on the same code.",
     icon: (
       <>

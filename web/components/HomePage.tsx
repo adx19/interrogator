@@ -15,7 +15,7 @@ const STEPS: { title: string; text: string; icon: ReactNode }[] = [
   },
   {
     title: "Answer questions",
-    text: "Pick a role and level. Eight questions about your own code and one bug to fix, typed or spoken.",
+    text: "Pick a role and level. Seven questions about your own code, then one bug to fix, typed or spoken.",
     icon: (
       <>
         <path d="M5 6h18v12H12l-5 4v-4H5z" />
@@ -52,8 +52,8 @@ const FEATURES: { title: string; text: string; icon: ReactNode }[] = [
     ),
   },
   {
-    title: "Your code stays private",
-    text: "Only you see your projects. Likely secrets are removed first.",
+    title: "Only you see your projects",
+    text: "Likely secrets are removed first, and deleting a project deletes everything.",
     icon: (
       <>
         <rect x="6" y="13" width="16" height="10" rx="2" />
@@ -119,7 +119,7 @@ export function HomePage() {
         </Link>
         <nav
           aria-label="Sections"
-          className="flex gap-6 text-[15px] text-muted"
+          className="hidden gap-6 text-[15px] text-muted sm:flex"
         >
           <a href="#how" className="flex min-h-11 items-center hover:text-text">
             How it works

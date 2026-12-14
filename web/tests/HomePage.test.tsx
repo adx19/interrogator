@@ -19,6 +19,7 @@ vi.mock("../lib/supabase", () => ({
 }));
 
 import { HomePage } from "../components/HomePage";
+import { MAX_QUESTIONS } from "../lib/sessions";
 
 afterEach(() => {
   cleanup();
@@ -119,7 +120,7 @@ test("the feature strip names voice, sharing and privacy", () => {
   for (const name of [
     "Voice answers",
     "Shareable reports",
-    "Your code stays private",
+    "Only you see your projects",
   ]) {
     expect(heading(name, 3)).not.toBeNull();
   }
@@ -160,4 +161,25 @@ test("no numbered section labels", () => {
 test("the old voice-coming-soon line is gone now that voice is live", () => {
   render(<HomePage />);
   expect(screen.queryByText(/voice coming soon/i)).toBeNull();
+});
+
+test("the session length in the copy matches the real limit: seven questions, then one bug fix", () => {
+  // MAX_QUESTIONS counts the bug fix, so 8 in total is seven questions and the bug fix.
+  expect(MAX_QUESTIONS).toBe(8);
+  render(<HomePage />);
+  expect(
+    screen.queryByText(
+      "Pick a role and level. Seven questions about your own code, then one bug to fix, typed or spoken.",
+    ),
+  ).not.toBeNull();
+  expect(screen.queryByText(/eight questions/i)).toBeNull();
+});
+
+test("the privacy feature says what is true: only you see your projects", () => {
+  render(<HomePage />);
+  expect(
+    screen.queryByText(
+      "Likely secrets are removed first, and deleting a project deletes everything.",
+    ),
+  ).not.toBeNull();
 });

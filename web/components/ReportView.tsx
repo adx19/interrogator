@@ -13,7 +13,7 @@ import { VerdictBanner } from "./VerdictBanner";
 
 const pct = (value: number) => `${Math.round(value)}%`;
 
-function Donut({ percent }: { percent: number }) {
+export function Donut({ percent }: { percent: number }) {
   const circumference = 2 * Math.PI * 58;
   return (
     <div
@@ -58,7 +58,7 @@ function Donut({ percent }: { percent: number }) {
   );
 }
 
-function Bar({
+export function Bar({
   label,
   value,
   text,

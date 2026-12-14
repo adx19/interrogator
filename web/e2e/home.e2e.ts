@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 
 import { SHOTS, failOnConsoleErrors, fakeBackends, signIn } from "./fakes";
 
@@ -119,4 +119,76 @@ test("the sign-in page links its data notice", async ({ page }) => {
   await page.getByRole("link", { name: "data notice" }).click();
 
   await expect(page).toHaveURL(/\/privacy$/);
+});
+
+test("below 640px the header keeps only Log in and Sign up", async ({
+  page,
+}) => {
+  await fakeBackends(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  const header = page.getByRole("banner");
+  for (const name of ["How it works", "Roles", "Privacy"]) {
+    await expect(header.getByRole("link", { name })).toBeHidden();
+  }
+  await expect(header.getByRole("link", { name: "Log in" })).toBeVisible();
+  await expect(header.getByRole("link", { name: "Sign up" })).toBeVisible();
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(
+    header.getByRole("link", { name: "How it works" }),
+  ).toBeVisible();
+});
+
+async function topicRow(page: Page, index: number) {
+  const spans = page
+    .getByLabel("Sample report")
+    .getByRole("listitem")
+    .nth(index)
+    .locator(":scope > span");
+  const label = await spans.nth(0).boundingBox();
+  const bar = await spans.nth(1).boundingBox();
+  expect(label).not.toBeNull();
+  expect(bar).not.toBeNull();
+  return { label: label!, bar: bar! };
+}
+
+test("on a phone each topic label sits above its bar, and the bar has the row", async ({
+  page,
+}) => {
+  await fakeBackends(page);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/");
+  await expect(
+    page.getByLabel("Sample report").getByRole("listitem"),
+  ).toHaveCount(3);
+  for (let i = 0; i < 3; i++) {
+    const { label, bar } = await topicRow(page, i);
+    expect(label.y + label.height).toBeLessThanOrEqual(bar.y + 1);
+    expect(bar.width).toBeGreaterThan(200);
+  }
+});
+
+test("on desktop each topic label sits beside its bar", async ({ page }) => {
+  await fakeBackends(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  const { label, bar } = await topicRow(page, 0);
+  expect(Math.abs(label.y - bar.y)).toBeLessThan(12);
+  expect(bar.x).toBeGreaterThan(label.x + label.width - 1);
+});
+
+test("in the dark theme the hero question card stands out from the page", async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem("theme", "dark"));
+  await fakeBackends(page);
+  await page.goto("/");
+  const colours = await page.evaluate(() => ({
+    page: getComputedStyle(document.body).backgroundColor,
+    card: getComputedStyle(
+      document.querySelector('[aria-label="Example question"]')!,
+    ).backgroundColor,
+  }));
+  expect(colours.card).not.toBe(colours.page);
 });

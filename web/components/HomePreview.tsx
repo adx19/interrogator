@@ -8,7 +8,7 @@ export function HeroPreview() {
     <div className="relative min-w-0 flex-1 basis-[460px] pt-4">
       <div
         aria-label="Example question"
-        className="theme-dark flex flex-col gap-4 rounded-card border border-border bg-bg p-7 text-text shadow-2xl"
+        className="theme-dark flex flex-col gap-4 rounded-card border border-accent/30 bg-surface-2 p-7 text-text shadow-2xl"
       >
         <div className="flex justify-between gap-3 text-[13px] text-muted">
           <span>Backend · Junior</span>

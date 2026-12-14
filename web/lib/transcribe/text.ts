@@ -1,7 +1,7 @@
 import { rms } from "./audio";
 
 // Below this a recording is room noise, not speech (speech is around 0.02 and louder).
-const SILENCE_RMS = 0.004;
+export const SILENCE_RMS = 0.004;
 
 export function isSilent(samples: Float32Array): boolean {
   return rms(samples) < SILENCE_RMS;

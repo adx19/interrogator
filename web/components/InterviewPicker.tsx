@@ -11,6 +11,9 @@ import {
   levelName,
   roleName,
 } from "../lib/sessions";
+import { useVoiceMode } from "../lib/voice";
+import { ListeningCheck } from "./ListeningCheck";
+import { MicCheck } from "./MicCheck";
 import { VoiceSwitch } from "./VoiceSwitch";
 
 const STEPS = ["Role", "Level", "Briefing"] as const;
@@ -64,6 +67,7 @@ export function InterviewPicker({
   const [step, setStep] = useState(0);
   const [role, setRole] = useState<Role | null>(defaultRole);
   const [level, setLevel] = useState<Level | null>(defaultLevel);
+  const voice = useVoiceMode();
 
   return (
     <div className="mx-auto flex w-full max-w-[760px] flex-col gap-7 px-5 pt-6 pb-14">
@@ -254,6 +258,24 @@ export function InterviewPicker({
               can type your answers or record them. Off unless you turn it on.
             </p>
           </div>
+          <section
+            aria-labelledby="audio-checks"
+            className="card flex flex-col gap-6 px-6 py-5"
+          >
+            <div className="flex flex-col gap-1">
+              <h2
+                id="audio-checks"
+                className="font-heading text-[17px] font-semibold"
+              >
+                Check your audio
+              </h2>
+              <p className="text-sm text-muted">
+                Optional. Neither check stops you from entering the interview.
+              </p>
+            </div>
+            <ListeningCheck />
+            {voice.on && <MicCheck />}
+          </section>
           <div className="flex flex-wrap items-center gap-3.5">
             <button
               type="button"

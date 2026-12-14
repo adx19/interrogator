@@ -203,3 +203,60 @@ test("the Voice mode line on the briefing says answers can be typed or spoken", 
   expect(text).not.toContain("still type");
   expect(text).toContain("Off unless you turn it on.");
 });
+
+function toBriefing() {
+  show({ defaultRole: "backend", defaultLevel: "mid" });
+  fireEvent.click(next());
+  fireEvent.click(next());
+}
+const heading = (name: string) => screen.queryByRole("heading", { name });
+
+test("the listening check is on the briefing even with Voice mode off", () => {
+  localStorage.clear();
+  toBriefing();
+
+  expect(heading("Check your audio")).not.toBeNull();
+  expect(heading("Listening check")).not.toBeNull();
+  expect(heading("Microphone check")).toBeNull();
+});
+
+test("the microphone check appears only when Voice mode is on", () => {
+  localStorage.setItem("voice", "on");
+  toBriefing();
+
+  expect(heading("Listening check")).not.toBeNull();
+  expect(heading("Microphone check")).not.toBeNull();
+  localStorage.clear();
+});
+
+test("turning Voice mode on from the briefing adds the microphone check", () => {
+  localStorage.clear();
+  vi.stubGlobal("speechSynthesis", {
+    speak: () => undefined,
+    cancel: () => undefined,
+    getVoices: () => [],
+  });
+  toBriefing();
+  expect(heading("Microphone check")).toBeNull();
+
+  fireEvent.click(screen.getByRole("switch", { name: "Voice mode" }));
+
+  expect(heading("Microphone check")).not.toBeNull();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
+
+test("neither check stands in the way of entering the interview", () => {
+  localStorage.setItem("voice", "on");
+  const { onStart } = show({ defaultRole: "backend", defaultLevel: "mid" });
+  fireEvent.click(next());
+  fireEvent.click(next());
+
+  const enter = screen.getByRole("button", {
+    name: "Enter the interview",
+  }) as HTMLButtonElement;
+  expect(enter.disabled).toBe(false);
+  fireEvent.click(enter);
+  expect(onStart).toHaveBeenCalledExactlyOnceWith("backend", "mid");
+  localStorage.clear();
+});
